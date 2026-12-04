@@ -73,6 +73,25 @@ def export_site_data(out_dir: Path | str) -> None:
                 where lead_hours in (24, 72)
                 """,
             ),
+            # Rain: raw counts, so the site can sum them over places correctly.
+            "rain_skill.json": _rows(
+                con,
+                """
+                select station_id, model, forecast_source, lead_hours,
+                       n_hours, hits, misses, false_alarms, correct_negatives
+                from marts.mart_rain_skill
+                order by station_id, model, forecast_source, lead_hours
+                """,
+            ),
+            "rain_reliability.json": _rows(
+                con,
+                """
+                select station_id, model, probability_bucket_pct, n_hours, n_rainy_hours
+                from marts.mart_rain_reliability
+                where forecast_source = 'previous_runs' and lead_hours = 24
+                order by station_id, model, probability_bucket_pct
+                """,
+            ),
             # Forecast vs reality for the last few days: the observation plus
             # every model's day-ahead forecast for the same hour.
             "recent.json": _rows(
@@ -114,5 +133,6 @@ def load_raw(in_dir: Path | str) -> None:
             if not path.exists():
                 log.warning("no dump for %s, starting empty", table)
                 continue
-            con.execute(f"INSERT OR REPLACE INTO {table} SELECT * FROM read_parquet('{path}')")
+            # BY NAME: dumps made before a column was added still load.
+            con.execute(f"INSERT OR REPLACE INTO {table} BY NAME SELECT * FROM read_parquet('{path}')")
             log.info("restored %s from %s", table, path)

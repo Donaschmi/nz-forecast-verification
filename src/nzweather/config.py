@@ -57,6 +57,8 @@ FORECAST_VARIABLES: tuple[str, ...] = (
     "wind_direction_10m",
     "wind_gusts_10m",
     "pressure_msl",
+    "precipitation",  # mm over the preceding hour
+    "precipitation_probability",  # %, not every model provides it
 )
 
 # The previous-runs API exposes `<variable>_previous_dayN` for N = 1..7, i.e.

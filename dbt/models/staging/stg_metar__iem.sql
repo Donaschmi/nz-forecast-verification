@@ -13,6 +13,7 @@ select
     gust                               as wind_gust_kt,
     round(alti_inhg * 33.8639, 0)      as pressure_hpa,
     raw_text,
+    {{ metar_is_precipitating('raw_text') }} as is_precipitating,
     'mesonet.agron.iastate.edu'        as observation_source,
     _loaded_at
 from {{ source('raw', 'iem_asos') }}

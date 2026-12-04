@@ -13,7 +13,7 @@ Christchurch (NZCH), Queenstown (NZQN), Dunedin (NZDN). These are the NZ airport
 published internationally; regional airports such as Tauranga, Napier or Nelson only publish through MetService.
 **Forecast models:** ECMWF IFS, NOAA GFS, DWD ICON, UK Met Office UM (all via [Open-Meteo](https://open-meteo.com))
 **Observations:** METAR reports, the half-hourly airport weather reports used by pilots
-**Variables:** temperature, dew point, wind speed, wind direction, sea-level pressure
+**Variables:** temperature, dew point, wind speed, wind direction, sea-level pressure, and rain (yes/no)
 
 ## First findings (1 Sep – 3 Dec 2026)
 
@@ -120,12 +120,30 @@ intermediate/   int_observations__hourly   one on-the-hour METAR per station, bo
 marts/          fct_forecast_verification  each forecast paired with its observation (incremental)
                 mart_forecast_skill        bias / MAE / RMSE / p90 by city, model, lead time, variable
                 mart_skill_by_wind_sector  wind error by observed wind direction
+                fct_rain_verification      each hourly rain forecast paired with "was it raining?" (incremental)
+                mart_rain_skill            hits, misses, false alarms, POD / FAR / CSI / frequency bias, Brier score
+                mart_rain_reliability      observed rain frequency per 10% bucket of forecast probability
 ```
+
+### Rain
+
+METARs say whether precipitation is falling at report time (`-RA`, `SHRA`,
+`DZ`, ...) but not how much fell, so rain is scored as a yes/no forecast:
+
+- **Observed:** the `metar_is_precipitating` macro reads the present-weather
+  group. Rain in the vicinity (`VC`), recent rain (`RE`) and remarks do not
+  count; an automatic station's "not available" (`//`) is NULL and dropped.
+  A dbt unit test covers each of those cases.
+- **Forecast:** "rain" when the model's precipitation for the hour is at
+  least 0.2 mm (`rain_threshold_mm`).
+- **Scores:** the standard contingency-table scores (probability of
+  detection, false alarm ratio, critical success index, frequency bias), plus
+  a reliability table for models that publish a rain probability.
 
 - **Incremental fact table** with `delete+insert` on a surrogate key. Each run
   re-merges a trailing 10-day window, because late observations and newly
   loaded lead days both land on valid hours that already exist.
-- **44 tests**: uniqueness of every grain, relationships to the stations seed,
+- **58 tests**: uniqueness of every grain, relationships to the stations seed,
   physical plausibility ranges, accepted values, source freshness, two
   singular tests (no observations from the future; `issued_at + lead = valid_at`)
   and a **dbt unit test** checking that wind direction error wraps around
@@ -218,6 +236,9 @@ whole `dbt build` on every push.
 - **Gusts are excluded.** METAR only reports a gust when it beats the mean
   wind by 10 kt or more, so "no gust" is not an observation of zero.
 - **Wind direction** is only scored when the observed wind is at least 5 kt.
+- **Rain** is yes/no at the top of each hour. A short shower between two
+  reports is missed by the observation but counted in the forecast's hourly
+  total, which inflates false alarms a little.
 - **Previous-run lead times are nominal** (exact multiples of 24 h); the real
   age of the model run is a few hours more.
 - **Pressure**: METAR reports QNH, which matches mean sea-level pressure
@@ -228,7 +249,6 @@ whole `dbt build` on every push.
 
 - Publish `dbt docs` to GitHub Pages
 - Add MetService or NIWA forecasts (needs an API key and a licence check)
-- Score rain (METAR present weather codes) as a yes/no forecast
 - Move the warehouse to Postgres or MotherDuck to allow concurrent readers
 
 ## Layout

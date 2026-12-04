@@ -40,6 +40,47 @@ models:
   - name: mart_skill_by_wind_sector
     description: Wind speed error by observed wind sector, for the previous-runs forecasts.
 
+  - name: fct_rain_verification
+    description: >
+      Each hourly precipitation forecast paired with whether the METAR on the
+      hour reported precipitation falling. Incremental like
+      fct_forecast_verification.
+    columns:
+      - name: rain_verification_id
+        data_tests: [unique, not_null]
+      - name: forecast_wet
+        description: forecast_precip_mm >= var('rain_threshold_mm').
+        data_tests: [not_null]
+      - name: observed_wet
+        data_tests: [not_null]
+      - name: forecast_probability_pct
+        data_tests:
+          - within_range: {arguments: {min_value: 0, max_value: 100}}
+      - name: forecast_precip_mm
+        data_tests:
+          - within_range: {arguments: {min_value: 0, max_value: 200}}
+
+  - name: mart_rain_skill
+    description: Hits, misses, false alarms and the yes/no scores derived from them.
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, model, forecast_source, lead_hours]
+    columns:
+      - name: pod
+        data_tests:
+          - within_range: {arguments: {min_value: 0, max_value: 1}}
+      - name: far
+        data_tests:
+          - within_range: {arguments: {min_value: 0, max_value: 1}}
+
+  - name: mart_rain_reliability
+    description: Observed rain frequency per 10% bucket of forecast probability.
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, model, forecast_source, lead_hours, probability_bucket_pct]
+
 unit_tests:
   - name: wind_direction_error_wraps_around_north
     description: A 350 deg forecast against a 10 deg observation is a -20 deg error, not 340 deg.

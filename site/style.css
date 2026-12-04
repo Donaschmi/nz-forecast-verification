@@ -187,6 +187,9 @@ td.best { font-weight: 700; }
 td .bias { color: var(--text-secondary); font-size: 12px; margin-left: 6px; }
 tr.selected td { background: var(--grid); }
 
+.rain-h3 { margin: 26px 0 0; font-size: 16px; }
+td .of { color: var(--text-secondary); font-size: 12px; margin-left: 4px; }
+
 /* ---------- prose / footer ---------- */
 .prose p, .prose li { color: var(--text-primary); max-width: 760px; }
 .prose ul { padding-left: 20px; }

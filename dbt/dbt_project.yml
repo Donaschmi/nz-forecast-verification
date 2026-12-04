@@ -18,6 +18,10 @@ vars:
   lookback_days: 10
   # Wind direction is meaningless in near-calm conditions.
   min_wind_speed_for_direction_kt: 5
+  # A forecast "says rain" for an hour when it has at least this much
+  # precipitation (mm) in that hour. 0.2 mm is light drizzle; lower values
+  # are mostly model noise.
+  rain_threshold_mm: 0.2
 
 models:
   nz_forecast_verification:

@@ -11,6 +11,11 @@ on:
   schedule:
     - cron: "17 */6 * * *" # every 6 hours, off the hour to avoid the busy :00
   workflow_dispatch:
+    inputs:
+      backfill_from:
+        description: "Reload history from this UTC date (YYYY-MM-DD), e.g. after adding a variable. Empty: last 3 days."
+        required: false
+        default: ""
   push:
     branches: [main]
     paths: ["site/**", "dbt/**", "src/**", ".github/workflows/publish.yml"]
@@ -58,8 +63,12 @@ jobs:
           fi
 
       - name: Load new data
+        env:
+          BACKFILL_FROM: ${{ inputs.backfill_from }}
         run: |
-          if [ "${{ steps.restore.outputs.restored }}" = "true" ]; then
+          if [ -n "$BACKFILL_FROM" ]; then
+            python -m nzweather backfill --start "$BACKFILL_FROM"
+          elif [ "${{ steps.restore.outputs.restored }}" = "true" ]; then
             python -m nzweather backfill --days 3
           else
             python -m nzweather backfill --start "$FIRST_DAY"
