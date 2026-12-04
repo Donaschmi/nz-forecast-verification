@@ -60,7 +60,7 @@ def ingest_previous_runs(start: date, end: date, only: Iterable[str] | None = No
         return upsert(con, "raw.openmeteo_previous_runs", rows)
 
 
-def backfill(start: date, end: date, chunk_days: int = 14, only: Iterable[str] | None = None) -> None:
+def backfill(start: date, end: date, chunk_days: int = 7, only: Iterable[str] | None = None) -> None:
     """Historical load for [start, end): observations plus past forecasts.
 
     ``only`` restricts the load to some station ids, e.g. after adding a station.

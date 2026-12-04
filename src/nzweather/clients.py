@@ -33,9 +33,13 @@ USER_AGENT = "nz-forecast-verification/0.1 (+https://github.com/Donaschmi/nz-for
 
 
 def _session() -> requests.Session:
+    # Open-Meteo's previous-runs server sometimes drops TLS handshakes for a
+    # while, so retry generously: 8 attempts with 2-second exponential backoff
+    # spans about 4 minutes.
     retry = Retry(
-        total=5,
+        total=8,
         backoff_factor=2,
+        backoff_max=60,
         status_forcelist=(429, 500, 502, 503, 504),
         allowed_methods=("GET",),
     )
@@ -46,7 +50,8 @@ def _session() -> requests.Session:
 
 
 def _get(url: str, params: dict | list) -> requests.Response:
-    resp = _session().get(url, params=params, timeout=60)
+    # (connect, read): the previous-runs API can take over a minute on long ranges.
+    resp = _session().get(url, params=params, timeout=(30, 180))
     resp.raise_for_status()
     return resp
 
