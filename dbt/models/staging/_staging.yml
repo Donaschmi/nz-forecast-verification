@@ -46,3 +46,30 @@ models:
       - unique_combination_of_columns:
           arguments:
             combination_of_columns: [station_id, model, issued_at, valid_at]
+
+unit_tests:
+  - name: metar_precipitation_flag
+    description: >
+      Precipitation counts only when it is falling at the station: not in
+      the vicinity (VC), not recent (RE), not in remarks, and unknown ("//")
+      stays NULL.
+    model: stg_metar__iem
+    given:
+      - input: source('raw', 'iem_asos')
+        rows:
+          - {station_id: NZAA, observed_at: "2026-01-01 00:00:00", raw_text: "NZAA 010000Z AUTO 26009KT 4200 -RA BR BKN024/// 12/11 Q1020"}
+          - {station_id: NZAA, observed_at: "2026-01-01 01:00:00", raw_text: "NZAA 010100Z AUTO 26009KT 9999 BKN024/// 12/11 Q1020 RERA"}
+          - {station_id: NZAA, observed_at: "2026-01-01 02:00:00", raw_text: "NZAA 010200Z AUTO 26009KT 9999 VCSH BKN024/// 12/11 Q1020"}
+          - {station_id: NZAA, observed_at: "2026-01-01 03:00:00", raw_text: "NZAA 010300Z AUTO 26009KT 3000 +TSRA BKN024/// 12/11 Q1020"}
+          - {station_id: NZAA, observed_at: "2026-01-01 04:00:00", raw_text: "NZAA 010400Z AUTO 26009KT 9999 // BKN024/// 12/11 Q1020"}
+          - {station_id: NZAA, observed_at: "2026-01-01 05:00:00", raw_text: "NZAA 010500Z AUTO 26009KT 9999 DZ OVC008/// 12/11 Q1020"}
+          - {station_id: NZAA, observed_at: "2026-01-01 06:00:00", raw_text: "NZAA 010600Z AUTO 26009KT 0800 FG OVC002/// 12/11 Q1020 RMK SHRA DIST"}
+    expect:
+      rows:
+        - {observed_at: "2026-01-01 00:00:00", is_precipitating: true}
+        - {observed_at: "2026-01-01 01:00:00", is_precipitating: false}
+        - {observed_at: "2026-01-01 02:00:00", is_precipitating: false}
+        - {observed_at: "2026-01-01 03:00:00", is_precipitating: true}
+        - {observed_at: "2026-01-01 04:00:00", is_precipitating: null}
+        - {observed_at: "2026-01-01 05:00:00", is_precipitating: true}
+        - {observed_at: "2026-01-01 06:00:00", is_precipitating: false}

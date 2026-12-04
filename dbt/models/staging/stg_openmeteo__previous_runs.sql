@@ -13,5 +13,9 @@ select
     wind_direction_10m                           as wind_dir_deg,
     wind_gusts_10m                               as wind_gust_kt,
     pressure_msl                                 as pressure_hpa,
+    -- Hourly totals come from differencing accumulated model output, which
+    -- can leave tiny negative values (seen in CI); they mean "no rain".
+    case when precipitation < 0 then 0 else precipitation end as precip_mm,
+    precipitation_probability                    as precip_probability_pct,
     _loaded_at
 from {{ source('raw', 'openmeteo_previous_runs') }}

@@ -147,7 +147,7 @@ select {
 .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; margin: 14px 0 4px; font-size: 13px; color: var(--text-secondary); }
 .legend span { display: inline-flex; align-items: center; gap: 6px; }
 .legend i { width: 14px; height: 3px; border-radius: 2px; display: inline-block; }
-.legend i.dashed { background: repeating-linear-gradient(90deg, var(--observed) 0 4px, transparent 4px 7px) !important; }
+.legend i.dashed { background: repeating-linear-gradient(90deg, currentColor 0 4px, transparent 4px 7px) !important; }
 
 .chart { position: relative; width: 100%; }
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
@@ -186,6 +186,9 @@ thead th .swatch { display: inline-block; width: 10px; height: 3px; border-radiu
 td.best { font-weight: 700; }
 td .bias { color: var(--text-secondary); font-size: 12px; margin-left: 6px; }
 tr.selected td { background: var(--grid); }
+
+.rain-h3 { margin: 26px 0 0; font-size: 16px; }
+td .of { color: var(--text-secondary); font-size: 12px; margin-left: 4px; }
 
 /* ---------- prose / footer ---------- */
 .prose p, .prose li { color: var(--text-primary); max-width: 760px; }

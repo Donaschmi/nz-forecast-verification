@@ -58,7 +58,7 @@ const utc = (s) => new Date(s + "Z");
  * Minimal SVG line chart with a snapping crosshair and tooltip.
  * series: [{ key, name, color, dashed, points: [[x, y], ...] }]
  */
-function lineChart(container, { series, xTicks, xFormat, yUnit, digits, tooltipHead, zeroLine }) {
+function lineChart(container, { series, xTicks, xFormat, yUnit, digits, tooltipHead, zeroLine, xDomain, yDomain, yTickFormat }) {
   container.innerHTML = "";
   const width = Math.max(container.clientWidth, 320);
   const height = width < 560 ? 240 : 300;
@@ -77,13 +77,19 @@ function lineChart(container, { series, xTicks, xFormat, yUnit, digits, tooltipH
   }
   const xs = pts.map((p) => p[0]);
   const ys = pts.map((p) => p[1]);
-  const [x0, x1] = [Math.min(...xs), Math.max(...xs)];
+  const [x0, x1] = xDomain || [Math.min(...xs), Math.max(...xs)];
   let [y0, y1] = [Math.min(...ys), Math.max(...ys)];
-  if (zeroLine) { y0 = Math.min(0, y0); y1 = Math.max(0, y1); }
-  const pad = (y1 - y0) * 0.08 || 1;
-  const yt = niceTicks(y0 - pad, y1 + pad);
-  y0 = Math.min(y0 - pad, yt[0]);
-  y1 = Math.max(y1 + pad, yt[yt.length - 1]);
+  let yt;
+  if (yDomain) {
+    [y0, y1] = yDomain;
+    yt = niceTicks(y0, y1);
+  } else {
+    if (zeroLine) { y0 = Math.min(0, y0); y1 = Math.max(0, y1); }
+    const pad = (y1 - y0) * 0.08 || 1;
+    yt = niceTicks(y0 - pad, y1 + pad);
+    y0 = Math.min(y0 - pad, yt[0]);
+    y1 = Math.max(y1 + pad, yt[yt.length - 1]);
+  }
   const sx = (x) => m.left + ((x - x0) / (x1 - x0 || 1)) * w;
   const sy = (y) => m.top + h - ((y - y0) / (y1 - y0)) * h;
 
@@ -91,7 +97,7 @@ function lineChart(container, { series, xTicks, xFormat, yUnit, digits, tooltipH
   for (const t of yt) {
     grid.appendChild(svgEl("line", { x1: m.left, x2: m.left + w, y1: sy(t), y2: sy(t) }));
     const label = svgEl("text", { x: m.left - 8, y: sy(t) + 4, "text-anchor": "end" });
-    label.textContent = `${t}${yUnit === "°C" || yUnit === "°" ? "°" : ""}`;
+    label.textContent = yTickFormat ? yTickFormat(t) : `${t}${yUnit === "°C" || yUnit === "°" ? "°" : ""}`;
     grid.appendChild(label);
   }
   svg.appendChild(grid);
@@ -119,7 +125,7 @@ function lineChart(container, { series, xTicks, xFormat, yUnit, digits, tooltipH
       d, fill: "none", stroke: s.color, "stroke-width": s.dashed ? 2 : 2,
       "stroke-dasharray": s.dashed ? "4 3" : "none", "stroke-linejoin": "round", "stroke-linecap": "round",
     }));
-    if (s.points.length <= 12) {
+    if (s.points.length <= 12 && !s.dashed) {
       for (const [x, y] of s.points) {
         if (y == null) continue;
         svg.appendChild(svgEl("circle", { cx: sx(x), cy: sy(y), r: 4, fill: s.color, stroke: css("--surface-1"), "stroke-width": 2 }));
@@ -128,10 +134,11 @@ function lineChart(container, { series, xTicks, xFormat, yUnit, digits, tooltipH
   }
 
   // Crosshair + tooltip, snapped to the nearest x that has data.
-  const allX = [...new Set(xs)].sort((a, b) => a - b);
+  const hovered = series.filter((s) => !s.noTooltip);
+  const allX = [...new Set(hovered.flatMap((s) => s.points.map((p) => p[0])))].sort((a, b) => a - b);
   const cross = svgEl("line", { class: "crosshair", y1: m.top, y2: m.top + h, visibility: "hidden" });
   svg.appendChild(cross);
-  const dots = series.map((s) => {
+  const dots = hovered.map((s) => {
     const c = svgEl("circle", { r: 4, fill: s.color, stroke: css("--surface-1"), "stroke-width": 2, visibility: "hidden" });
     svg.appendChild(c);
     return c;
@@ -149,13 +156,14 @@ function lineChart(container, { series, xTicks, xFormat, yUnit, digits, tooltipH
     cross.setAttribute("x2", sx(near));
     cross.setAttribute("visibility", "visible");
     let rows = "";
-    series.forEach((s, i) => {
+    hovered.forEach((s, i) => {
       const p = s.points.find((q) => q[0] === near);
       if (!p || p[1] == null) { dots[i].setAttribute("visibility", "hidden"); return; }
       dots[i].setAttribute("cx", sx(near));
       dots[i].setAttribute("cy", sy(p[1]));
       dots[i].setAttribute("visibility", "visible");
-      rows += `<div class="t-row"><span><i style="background:${s.color}"></i>${s.name}</span><span>${fmt(p[1], digits)} ${yUnit}</span></div>`;
+      const extra = s.extra ? s.extra(near) : "";
+      rows += `<div class="t-row"><span><i style="background:${s.color}"></i>${s.name}</span><span>${fmt(p[1], digits)}${yUnit === "%" ? "" : " "}${yUnit}${extra}</span></div>`;
     });
     tip.innerHTML = `<div class="t-head">${tooltipHead(near)}</div>${rows}`;
     tip.hidden = false;
@@ -174,7 +182,7 @@ function lineChart(container, { series, xTicks, xFormat, yUnit, digits, tooltipH
 
 function legend(el, items) {
   el.innerHTML = items
-    .map((it) => `<span><i class="${it.dashed ? "dashed" : ""}" style="background:${it.color}"></i>${it.name}</span>`)
+    .map((it) => `<span><i class="${it.dashed ? "dashed" : ""}" style="background:${it.color};color:${it.color}"></i>${it.name}</span>`)
     .join("");
 }
 
@@ -282,18 +290,111 @@ function renderLeaderboard() {
   $("#leaderboard").innerHTML = `${head}<tbody>${body}</tbody><caption class="note" style="caption-side:bottom;text-align:left;padding-top:8px">Values in ${v.unit}; the small number is the bias.</caption>`;
 }
 
+// ---------------------------------------------------------------- rain
+
+const pct = (x) => (x == null || Number.isNaN(x) ? "–" : `${Math.round(x * 100)}%`);
+
+function renderRain() {
+  const place = cityOf(state.station);
+  const sums = new Map();
+  for (const r of DATA.rainSkill) {
+    if (r.forecast_source !== "previous_runs" || r.lead_hours !== 24) continue;
+    if (state.station !== ALL && r.station_id !== state.station) continue;
+    const a = sums.get(r.model) || { n: 0, hits: 0, misses: 0, fa: 0 };
+    a.n += r.n_hours; a.hits += r.hits; a.misses += r.misses; a.fa += r.false_alarms;
+    sums.set(r.model, a);
+  }
+  const models = Object.keys(MODELS).filter((m) => sums.has(m));
+  if (!models.length) {
+    $("#rain").hidden = true;
+    return;
+  }
+  $("#rain").hidden = false;
+  const any = sums.get(models[0]);
+  const rate = (any.hits + any.misses) / any.n;
+  $("#rain-title").textContent = `Will it rain in ${place}?`;
+  $("#rain-sub").textContent =
+    `It was raining or drizzling in ${pct(rate)} of the hourly airport reports. ` +
+    `How each model's one-day-ahead forecast did, hour by hour:`;
+  const stats = models.map((m) => {
+    const a = sums.get(m);
+    return {
+      m,
+      pod: a.hits / (a.hits + a.misses),
+      far: a.fa / (a.hits + a.fa),
+      csi: a.hits / (a.hits + a.misses + a.fa),
+      bias: (a.hits + a.fa) / (a.hits + a.misses),
+    };
+  });
+  const best = (key, lowIsGood) => (lowIsGood ? Math.min : Math.max)(...stats.map((s) => s[key]).filter((v) => !Number.isNaN(v)));
+  const bestPod = best("pod"), bestFar = best("far", true), bestCsi = best("csi");
+  const head = `<thead><tr><th>Model</th>
+    <th title="Share of rainy hours the model forecast">Rainy hours caught</th>
+    <th title="Share of rain forecasts when it stayed dry">False alarms</th>
+    <th title="How often rain is forecast, relative to how often it happens">Rain forecast</th>
+    <th title="Hits / (hits + misses + false alarms); higher is better">Overall score</th></tr></thead>`;
+  const body = stats.map((s) => `<tr>
+      <td><span class="swatch" style="display:inline-block;width:10px;height:3px;border-radius:2px;vertical-align:middle;margin-right:6px;background:${color(s.m)}"></span>${MODELS[s.m].long}</td>
+      <td class="${s.pod === bestPod ? "best" : ""}">${pct(s.pod)}</td>
+      <td class="${s.far === bestFar ? "best" : ""}">${pct(s.far)}</td>
+      <td>${Number.isFinite(s.bias) ? `${s.bias.toFixed(1)}×` : "–"}<span class="of">${s.bias > 1.15 ? "too often" : s.bias < 0.85 ? "too rarely" : "about right"}</span></td>
+      <td class="${s.csi === bestCsi ? "best" : ""}">${pct(s.csi)}</td>
+    </tr>`).join("");
+  $("#rain-table").innerHTML = `${head}<tbody>${body}</tbody><caption class="note" style="caption-side:bottom;text-align:left;padding-top:8px">
+    Best in each column in bold. "Rain forecast 2.0×" means the model forecast rain twice as often as it happened.</caption>`;
+
+  // Reliability: pool buckets over the selected places.
+  const rel = new Map();
+  for (const r of DATA.rainReliability) {
+    if (state.station !== ALL && r.station_id !== state.station) continue;
+    const k = `${r.model}|${r.probability_bucket_pct}`;
+    const a = rel.get(k) || { model: r.model, b: r.probability_bucket_pct, n: 0, wet: 0 };
+    a.n += r.n_hours; a.wet += r.n_rainy_hours;
+    rel.set(k, a);
+  }
+  const MIN_HOURS = 20; // fewer hours than this is too noisy to plot
+  const relModels = Object.keys(MODELS).filter((m) => [...rel.values()].some((a) => a.model === m));
+  const series = relModels.map((m) => {
+    const pts = [...rel.values()].filter((a) => a.model === m && a.n >= MIN_HOURS).sort((a, b) => a.b - b.b);
+    const counts = Object.fromEntries(pts.map((a) => [a.b, a.n]));
+    return {
+      key: m, name: MODELS[m].label, color: color(m),
+      points: pts.map((a) => [a.b, (100 * a.wet) / a.n]),
+      extra: (x) => (counts[x] ? ` <span style="color:var(--text-secondary)">(${fmtInt(counts[x])} h)</span>` : ""),
+    };
+  });
+  const diagonal = { key: "perfect", name: "Perfectly calibrated", color: css("--axis"), dashed: true, noTooltip: true, points: [[0, 0], [100, 100]] };
+  legend($("#rel-legend"), [...series, diagonal]);
+  lineChart($("#rel-chart"), {
+    series: [diagonal, ...series], yUnit: "%", digits: 0,
+    xDomain: [0, 100], yDomain: [0, 100], xTicks: [0, 20, 40, 60, 80, 100],
+    xFormat: (x) => `${x}%`, yTickFormat: (t) => `${t}%`,
+    tooltipHead: (x) => `Forecast said ${x}% chance of rain; it rained:`,
+  });
+  const missing = Object.keys(MODELS).filter((m) => !relModels.includes(m)).map((m) => MODELS[m].label);
+  $("#rel-note").textContent = missing.length
+    ? `${missing.join(" and ")} ${missing.length > 1 ? "do" : "does"} not publish a rain probability, so ${missing.length > 1 ? "they are" : "it is"} not shown here.`
+    : "";
+}
+
 function renderAll() {
   renderRecent();
   renderGrowth();
   renderLeaderboard();
+  renderRain();
 }
 
 // ---------------------------------------------------------------- boot
 
 async function main() {
   const get = (f) => fetch(`data/${f}`).then((r) => r.json());
-  const [meta, skill, recent] = await Promise.all([get("meta.json"), get("skill.json"), get("recent.json")]);
-  DATA = { meta, skill: table(skill), recent: table(recent) };
+  const [meta, skill, recent, rainSkill, rainReliability] = await Promise.all(
+    ["meta.json", "skill.json", "recent.json", "rain_skill.json", "rain_reliability.json"].map(get),
+  );
+  DATA = {
+    meta, skill: table(skill), recent: table(recent),
+    rainSkill: table(rainSkill), rainReliability: table(rainReliability),
+  };
 
   const stationSel = $("#station");
   stationSel.innerHTML =

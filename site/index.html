@@ -64,6 +64,21 @@
       <div class="table-wrap"><table id="leaderboard"></table></div>
     </section>
 
+    <section class="card" id="rain">
+      <header>
+        <h2 id="rain-title">Will it rain?</h2>
+        <p class="sub" id="rain-sub"></p>
+      </header>
+      <div class="table-wrap"><table id="rain-table"></table></div>
+
+      <h3 class="rain-h3">When a model says “40% chance of rain”, does it rain 40% of the time?</h3>
+      <p class="sub">One day ahead. Each point is every hour a model gave that chance of rain; its height is how often
+        it actually rained. A perfectly calibrated forecast sits on the dashed diagonal.</p>
+      <div class="legend" id="rel-legend"></div>
+      <div class="chart" id="rel-chart" role="img"></div>
+      <p class="note" id="rel-note"></p>
+    </section>
+
     <section class="card prose">
       <h2>How it works</h2>
       <p>
@@ -89,6 +104,8 @@
         <li>A model forecasts the average over a grid cell several kilometres wide; a weather station measures one spot. Part of every error is that mismatch.</li>
         <li>METAR temperatures are whole degrees, so about ±0.5 °C of any temperature error is rounding.</li>
         <li>Wind direction is only scored when the observed wind is at least 5 knots.</li>
+        <li>Rain is scored as yes or no: airport reports say whether it is raining or drizzling, not how much.
+          A forecast counts as "rain" when it has at least 0.2 mm in that hour.</li>
         <li>Ohakea is an air force base about 25 km from Palmerston North.</li>
       </ul>
       <p class="source">

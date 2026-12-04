@@ -35,3 +35,14 @@ jobs:
       - name: dbt build
         working-directory: dbt
         run: dbt build --profiles-dir .
+
+      # A preview of the website built from this run's data, downloadable
+      # from the run's summary page.
+      - name: Build site preview
+        run: python -m nzweather export-site site/data
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site-preview
+          path: site
+          retention-days: 7

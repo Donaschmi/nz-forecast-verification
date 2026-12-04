@@ -15,6 +15,7 @@ select
     wind_speed_kt,
     wind_dir_deg,
     pressure_hpa,
+    is_precipitating,
     observation_source,
     raw_text
 from unioned

@@ -15,7 +15,7 @@ with forecasts as (
     {% if is_incremental() %}
     -- Re-process a trailing window: new lead days and late observations
     -- both land on valid hours we have already seen.
-    where valid_at >= (select max(valid_at) from {{ this }}) - to_days({{ var('lookback_days') }})
+    where valid_at >= (select coalesce(max(valid_at), '1900-01-01'::timestamp) from {{ this }}) - to_days({{ var('lookback_days') }})
     {% endif %}
 ),
 

@@ -30,6 +30,8 @@ _FORECAST_COLS = """
     wind_direction_10m  DOUBLE,
     wind_gusts_10m      DOUBLE,
     pressure_msl        DOUBLE,
+    precipitation       DOUBLE,  -- mm over the preceding hour
+    precipitation_probability DOUBLE,  -- %
 """
 
 DDL = f"""
@@ -85,6 +87,15 @@ CREATE TABLE IF NOT EXISTS raw.openmeteo_forecast_snapshots (
 );
 """
 
+# Columns added after the first release. CREATE TABLE IF NOT EXISTS leaves an
+# existing warehouse untouched, so new columns are added here explicitly.
+MIGRATIONS = """
+ALTER TABLE raw.openmeteo_previous_runs ADD COLUMN IF NOT EXISTS precipitation DOUBLE;
+ALTER TABLE raw.openmeteo_previous_runs ADD COLUMN IF NOT EXISTS precipitation_probability DOUBLE;
+ALTER TABLE raw.openmeteo_forecast_snapshots ADD COLUMN IF NOT EXISTS precipitation DOUBLE;
+ALTER TABLE raw.openmeteo_forecast_snapshots ADD COLUMN IF NOT EXISTS precipitation_probability DOUBLE;
+"""
+
 RAW_TABLES = (
     "raw.awc_metar",
     "raw.iem_asos",
@@ -100,6 +111,7 @@ def connect(path: Path | str | None = None):
     con = duckdb.connect(str(path))
     try:
         con.execute(DDL)
+        con.execute(MIGRATIONS)
         yield con
     finally:
         con.close()
