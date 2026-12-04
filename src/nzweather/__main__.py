@@ -3,6 +3,8 @@
 python -m nzweather backfill --days 90
 python -m nzweather metar
 python -m nzweather snapshot
+python -m nzweather export-site site/data
+python -m nzweather dump-raw snapshot_dir / load-raw snapshot_dir
 """
 
 from __future__ import annotations
@@ -22,11 +24,19 @@ def main(argv: list[str] | None = None) -> None:
     bf.add_argument("--days", type=int, default=30, help="days back from today (UTC)")
     bf.add_argument("--start", type=date.fromisoformat, help="first UTC date (overrides --days)")
     bf.add_argument("--end", type=date.fromisoformat, help="exclusive end date (default: today)")
+    bf.add_argument("--stations", nargs="+", help="only these ICAO ids (default: all)")
 
     m = sub.add_parser("metar", help="load recent METARs from aviationweather.gov")
     m.add_argument("--hours", type=int, default=6)
 
     sub.add_parser("snapshot", help="store the current forecast for every station and model")
+
+    for name, help_text in (
+        ("export-site", "write the marts as JSON for the static website"),
+        ("dump-raw", "save the raw tables as Parquet"),
+        ("load-raw", "restore the raw tables from Parquet"),
+    ):
+        sub.add_parser(name, help=help_text).add_argument("directory")
 
     args = parser.parse_args(argv)
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -34,11 +44,17 @@ def main(argv: list[str] | None = None) -> None:
     if args.cmd == "backfill":
         end = args.end or datetime.now(UTC).date()
         start = args.start or end - timedelta(days=args.days)
-        tasks.backfill(start, end)
+        tasks.backfill(start, end, only=args.stations)
     elif args.cmd == "metar":
         tasks.ingest_recent_metar(args.hours)
     elif args.cmd == "snapshot":
         tasks.ingest_forecast_snapshot()
+    else:
+        from nzweather import publish
+
+        {"export-site": publish.export_site_data, "dump-raw": publish.dump_raw, "load-raw": publish.load_raw}[
+            args.cmd
+        ](args.directory)
 
 
 if __name__ == "__main__":
