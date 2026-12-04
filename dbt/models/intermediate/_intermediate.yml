@@ -1,0 +1,25 @@
+version: 2
+
+models:
+  - name: int_observations__hourly
+    description: One routine on-the-hour METAR per station and UTC hour, merged across both observation sources.
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, observed_at]
+    columns:
+      - name: station_id
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('stations')
+                field: station_id
+
+  - name: int_forecasts__long
+    description: All forecasts, one row per station, model, source, issue time, valid time and variable.
+    columns:
+      - name: variable
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [temp_c, dewpoint_c, wind_speed_kt, wind_dir_deg, pressure_hpa]

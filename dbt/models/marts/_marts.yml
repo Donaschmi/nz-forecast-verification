@@ -1,0 +1,64 @@
+version: 2
+
+models:
+  - name: fct_forecast_verification
+    description: >
+      Every forecast value paired with the METAR observed at its valid hour.
+      Incremental: each run re-merges the last `lookback_days` of valid hours
+      so late observations and newly loaded lead days are picked up.
+    columns:
+      - name: verification_id
+        description: Surrogate key over station, model, source, issue time, valid time and variable.
+        data_tests: [unique, not_null]
+      - name: station_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stations')
+                field: station_id
+      - name: lead_hours
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0, max_value: 192}}
+      - name: error
+        description: forecast_value - observed_value. Wind direction uses the signed angular difference in (-180, 180].
+        data_tests: [not_null]
+      - name: forecast_source
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [previous_runs, live_snapshot]
+
+  - name: mart_forecast_skill
+    description: Bias, MAE, RMSE and 90th percentile absolute error per city, model, source, lead time and variable.
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, model, forecast_source, lead_hours, variable]
+
+  - name: mart_skill_by_wind_sector
+    description: Wind speed error by observed wind sector, for the previous-runs forecasts.
+
+unit_tests:
+  - name: wind_direction_error_wraps_around_north
+    description: A 350 deg forecast against a 10 deg observation is a -20 deg error, not 340 deg.
+    model: fct_forecast_verification
+    overrides:
+      macros:
+        is_incremental: false
+    given:
+      - input: ref('int_forecasts__long')
+        rows:
+          - {station_id: NZWN, model: m, forecast_source: previous_runs, issued_at: "2026-01-01 00:00:00", valid_at: "2026-01-02 00:00:00", lead_hours: 24, variable: wind_dir_deg, forecast_value: 350}
+          - {station_id: NZWN, model: m, forecast_source: previous_runs, issued_at: "2026-01-01 00:00:00", valid_at: "2026-01-02 00:00:00", lead_hours: 24, variable: temp_c, forecast_value: 15}
+      - input: ref('int_observations__hourly')
+        rows:
+          - {station_id: NZWN, observed_at: "2026-01-02 00:00:00", temp_c: 17, dewpoint_c: 10, wind_speed_kt: 20, wind_dir_deg: 10, pressure_hpa: 1010}
+      - input: ref('stations')
+        rows:
+          - {station_id: NZWN, city: Wellington}
+    expect:
+      rows:
+        - {variable: wind_dir_deg, error: -20, observed_wind_sector: N}
+        - {variable: temp_c, error: -2, observed_wind_sector: N}

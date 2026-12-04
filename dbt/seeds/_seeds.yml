@@ -1,0 +1,17 @@
+version: 2
+
+seeds:
+  - name: stations
+    description: >
+      The four airports tracked. Kept in sync with `src/nzweather/config.py`
+      by `tests/test_config.py`.
+    config:
+      column_types:
+        station_id: varchar
+        elevation_m: double
+    columns:
+      - name: station_id
+        description: ICAO airport code.
+        data_tests: [unique, not_null]
+      - name: city
+        data_tests: [unique, not_null]

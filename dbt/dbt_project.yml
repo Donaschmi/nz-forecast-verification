@@ -1,0 +1,39 @@
+name: nz_forecast_verification
+version: "1.0.0"
+config-version: 2
+profile: nz_forecast_verification
+
+model-paths: ["models"]
+seed-paths: ["seeds"]
+test-paths: ["tests"]
+macro-paths: ["macros"]
+target-path: target
+clean-targets: [target, dbt_packages]
+
+vars:
+  # How far back each incremental run re-processes. Observations can arrive
+  # late (archive backfills) and a previous-runs load adds new lead days to
+  # existing valid hours, so we re-merge a trailing window instead of only
+  # appending rows newer than the current max.
+  lookback_days: 10
+  # Wind direction is meaningless in near-calm conditions.
+  min_wind_speed_for_direction_kt: 5
+
+models:
+  nz_forecast_verification:
+    +persist_docs:
+      relation: true
+      columns: true
+    staging:
+      +schema: staging
+      +materialized: view
+    intermediate:
+      +schema: intermediate
+      +materialized: view
+    marts:
+      +schema: marts
+      +materialized: table
+
+seeds:
+  nz_forecast_verification:
+    +schema: reference

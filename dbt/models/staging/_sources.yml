@@ -1,0 +1,53 @@
+version: 2
+
+sources:
+  - name: raw
+    description: >
+      Landed API responses, flattened but otherwise untouched. Loaded by the
+      Airflow DAGs (or `python -m nzweather`) with idempotent upserts on each
+      table's natural key.
+    schema: raw
+    loaded_at_field: _loaded_at
+    tables:
+      - name: awc_metar
+        description: Recent METAR/SPECI reports from aviationweather.gov (keeps ~8 days).
+        config:
+          freshness:
+            warn_after: {count: 3, period: hour}
+            error_after: {count: 12, period: hour}
+        columns:
+          - name: station_id
+            data_tests: [not_null]
+          - name: observed_at
+            data_tests: [not_null]
+
+      - name: iem_asos
+        description: >
+          Archived METARs from the Iowa Environmental Mesonet ASOS service, in
+          US units. Used for historical backfill.
+        columns:
+          - name: station_id
+            data_tests: [not_null]
+          - name: observed_at
+            data_tests: [not_null]
+
+      - name: openmeteo_previous_runs
+        description: >
+          Open-Meteo "previous runs" API: for each valid hour, the value
+          forecast by the run that was current 0..7 days earlier.
+        columns:
+          - name: previous_day
+            data_tests:
+              - accepted_values:
+                  arguments:
+                    values: [0, 1, 2, 3, 4, 5, 6, 7]
+
+      - name: openmeteo_forecast_snapshots
+        description: >
+          Hourly snapshots of the live Open-Meteo forecast, taken by Airflow.
+          This is the only source for sub-day lead times, and it cannot be
+          backfilled: a snapshot that was not taken is lost.
+        config:
+          freshness:
+            warn_after: {count: 3, period: hour}
+            error_after: {count: 12, period: hour}

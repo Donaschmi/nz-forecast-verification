@@ -1,0 +1,48 @@
+version: 2
+
+models:
+  - name: stg_metar__awc
+    description: METARs from aviationweather.gov in the project's standard units.
+    columns:
+      - name: temp_c
+        data_tests:
+          - within_range: {arguments: {min_value: -30, max_value: 45}}
+      - name: pressure_hpa
+        data_tests:
+          - within_range: {arguments: {min_value: 900, max_value: 1080}}
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, observed_at, report_type]
+
+  - name: stg_metar__iem
+    description: IEM archived METARs converted to deg C, knots and hPa.
+    columns:
+      - name: temp_c
+        data_tests:
+          - within_range: {arguments: {min_value: -30, max_value: 45}}
+      - name: pressure_hpa
+        data_tests:
+          - within_range: {arguments: {min_value: 900, max_value: 1080}}
+
+  - name: stg_openmeteo__previous_runs
+    description: Past Open-Meteo forecasts with a nominal lead time of 24h * previous_day.
+    columns:
+      - name: lead_hours
+        data_tests: [not_null]
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, model, valid_at, lead_hours]
+
+  - name: stg_openmeteo__forecast_snapshots
+    description: Live Open-Meteo forecasts captured hourly, with lead time from the snapshot hour.
+    columns:
+      - name: lead_hours
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0, max_value: 48}}
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, model, issued_at, valid_at]

@@ -1,0 +1,6 @@
+data/
+logs/
+dbt/target/
+.venv/
+.git/
+

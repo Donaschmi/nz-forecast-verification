@@ -1,0 +1,220 @@
+# How good are NZ weather forecasts?
+
+An Airflow + dbt + DuckDB pipeline that collects weather forecasts for four New
+Zealand airports, waits for reality to happen, and scores the forecasts against
+what the airport weather stations actually reported.
+
+![CI](https://github.com/Donaschmi/nz-forecast-verification/actions/workflows/ci.yml/badge.svg)
+
+**Stations:** Auckland (NZAA), Wellington (NZWN), Christchurch (NZCH), Queenstown (NZQN)
+**Forecast models:** ECMWF IFS, NOAA GFS, DWD ICON, UK Met Office UM (all via [Open-Meteo](https://open-meteo.com))
+**Observations:** METAR reports, the half-hourly airport weather reports used by pilots
+**Variables:** temperature, dew point, wind speed, wind direction, sea-level pressure
+
+## First findings (1 Sep – 3 Dec 2026)
+
+About 1.3 million forecast/observation pairs over 94 days of the NZ spring.
+Every number below comes from `marts.mart_forecast_skill` and
+`marts.mart_skill_by_wind_sector`. MAE is mean absolute error; bias is
+forecast minus observed.
+
+**1. All four models forecast too little wind, everywhere.** At 24 hours ahead,
+wind speed bias is negative for every model at every airport, from −0.2 kt
+(GFS, Wellington) to −4.8 kt (ECMWF, Queenstown). Part of this is expected: a
+model predicts the average wind over a 10–25 km grid cell, while an airport
+anemometer stands on open, flat ground.
+
+**2. ICON is the most accurate temperature model at all four airports.** 24h
+temperature MAE with ICON is 0.86 °C in Auckland, 0.91 °C in Wellington,
+1.36 °C in Christchurch and 1.59 °C in Queenstown. GFS is the least accurate
+everywhere and runs cold, with a bias of −3.1 °C in Queenstown.
+
+**3. Queenstown is the hardest place to forecast.** Wind direction MAE at 24h
+is 53° in Queenstown, against 18° in Auckland. In mountain valleys, local
+terrain steers the wind more than the large-scale flow does, and global models
+do not resolve that terrain.
+
+**4. Wellington's winds blow from the north or the south, and southerlies are
+forecast worse.** About two thirds of the windy hours come from the N sector, because
+Cook Strait and the hills funnel the wind. Averaged over models, 24h wind
+speed is under-forecast by 2.0 kt in northerlies and 3.1 kt in southerlies.
+
+**5. Error grows slowly over the week.** ICON temperature MAE goes from
+1.18 °C one day ahead to 1.77 °C six days ahead. ECMWF goes from 1.39 °C to
+2.04 °C seven days ahead.
+
+These results cover one season and four points, so treat them as a
+description of this data, not a general ranking of the models. See
+[Caveats](#caveats).
+
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Sources
+        AWC[aviationweather.gov<br/>recent METARs]
+        IEM[Iowa Mesonet<br/>METAR archive]
+        OMF[Open-Meteo<br/>live forecast]
+        OMP[Open-Meteo<br/>previous runs]
+    end
+    subgraph Airflow
+        D1[nz_observations_hourly]
+        D2[nz_forecast_snapshots_hourly]
+        D3[nz_history_daily]
+        D4[nz_dbt_build]
+    end
+    subgraph DuckDB
+        RAW[(raw)] --> STG[(staging)] --> INT[(intermediate)] --> MARTS[(marts)]
+    end
+    AWC --> D1 --> RAW
+    OMF --> D2 --> RAW
+    IEM --> D3
+    OMP --> D3 --> RAW
+    RAW -. asset events .-> D4
+    D4 -->|dbt build| STG
+    MARTS --> DASH[Streamlit dashboard]
+```
+
+### Airflow (`dags/`)
+
+| DAG | Schedule | What it does |
+|---|---|---|
+| `nz_observations_hourly` | :10 every hour | Pulls the last 6 h of METARs. The overlap with the previous run means a failed run loses nothing. |
+| `nz_forecast_snapshots_hourly` | :05 every hour | Saves the live forecast for the next 48 h, for every station and model. This is the only source of sub-day lead times (1 h, 3 h, 6 h…). |
+| `nz_history_daily` | 02:00 UTC daily, `catchup=True` | Loads one finished UTC day of archived METARs and past forecasts. Each run owns exactly one date, so history is filled by the scheduler, or with `airflow backfill create`. |
+| `nz_dbt_build` | On [asset](https://airflow.apache.org/docs/apache-airflow/stable/authoring-and-scheduling/asset-scheduling.html) updates | Runs `dbt build` whenever any raw table changes, then `dbt source freshness`. |
+
+Design choices worth calling out:
+
+- **Idempotent loads.** Every raw table has a natural primary key and loads
+  use `INSERT OR REPLACE`. Retries, overlapping windows and re-run backfills
+  never create duplicates.
+- **Assets, not clock-chaining.** The transform DAG is triggered by the raw
+  tables it reads, so it never runs against a half-loaded hour, and nothing
+  depends on guessing how long ingestion takes.
+- **One writer at a time.** DuckDB allows a single writing process, so every
+  task that writes runs in a one-slot pool (`duckdb_writer`). Airflow queues
+  them instead of letting them collide on the file lock.
+- **Snapshots record real time.** A snapshot is tagged with the hour it
+  actually ran, not the DAG run's logical date. A late or re-run task must not
+  claim it saw the forecast earlier than it did.
+- **dbt in its own virtualenv** inside the image, so its dependencies never
+  conflict with Airflow's.
+- **Thin Python, logic in SQL.** `src/nzweather` only fetches and flattens.
+  Unit conversion, dedup, joins and scoring all live in dbt, and the same
+  Python functions run from the CLI without Airflow.
+
+### dbt (`dbt/`)
+
+```
+staging/        one model per source: rename, convert units (°F → °C, inHg → hPa)
+intermediate/   int_observations__hourly   one on-the-hour METAR per station, both sources merged
+                int_forecasts__long        both forecast sources stacked and unpivoted to one row per variable
+marts/          fct_forecast_verification  each forecast paired with its observation (incremental)
+                mart_forecast_skill        bias / MAE / RMSE / p90 by city, model, lead time, variable
+                mart_skill_by_wind_sector  wind error by observed wind direction
+```
+
+- **Incremental fact table** with `delete+insert` on a surrogate key. Each run
+  re-merges a trailing 10-day window, because late observations and newly
+  loaded lead days both land on valid hours that already exist.
+- **44 tests**: uniqueness of every grain, relationships to the stations seed,
+  physical plausibility ranges, accepted values, source freshness, two
+  singular tests (no observations from the future; `issued_at + lead = valid_at`)
+  and a **dbt unit test** checking that wind direction error wraps around
+  north (350° vs 10° is −20°, not 340°).
+- **No package dependencies**: the two generic tests normally taken from
+  `dbt_utils` are small macros in `macros/`.
+
+### Two kinds of lead time
+
+| Source | Lead times | How lead is defined | Backfillable? |
+|---|---|---|---|
+| Open-Meteo previous runs | 0, 24, 48 … 168 h | The run that was current N × 24 h before the valid hour | Yes, months back |
+| Hourly live snapshots | 0 – 48 h, hourly | Valid hour minus the hour the snapshot was taken | No: a missed snapshot is lost |
+
+The previous-runs data made it possible to publish findings on day one; the
+snapshots fill in short lead times as the pipeline keeps running.
+
+## Running it
+
+**Requirements:** Docker, or Python 3.11+ for running without Airflow. No API keys.
+
+### With Airflow
+
+```bash
+make up          # builds the image, starts Airflow 3 on http://localhost:8080
+```
+
+All DAGs start unpaused. `nz_history_daily` immediately starts catching up from
+1 September 2026; the hourly DAGs start collecting from now; `nz_dbt_build`
+follows the data. The warehouse is `data/warehouse.duckdb`.
+
+To reload a range:
+
+```bash
+docker compose exec airflow-scheduler \
+  airflow backfill create --dag-id nz_history_daily \
+  --from-date 2026-10-01 --to-date 2026-10-31 --reprocess-behavior completed
+```
+
+### Without Airflow
+
+```bash
+make install
+make backfill    # python -m nzweather backfill --days 90  (~5 minutes)
+make dbt         # dbt build
+make dashboard   # streamlit run dashboard/app.py
+```
+
+### Tests
+
+```bash
+make test        # parsers against saved API payloads, idempotent upserts, seed/config sync
+make lint
+```
+
+CI runs lint and unit tests, then loads three days of real data and runs the
+whole `dbt build` on every push.
+
+## Data sources
+
+| Source | Used for | Notes |
+|---|---|---|
+| [Open-Meteo Forecast API](https://open-meteo.com/en/docs) | Live forecasts | Free, no key, non-commercial use. Queried at the airport's exact coordinates and elevation. |
+| [Open-Meteo Previous Runs API](https://open-meteo.com/en/docs/previous-runs-api) | Past forecasts, lead 0–7 days | Same terms. |
+| [aviationweather.gov Data API](https://aviationweather.gov/data/api/) | Recent METARs | NOAA, public domain. Keeps about 8 days. |
+| [Iowa Environmental Mesonet ASOS](https://mesonet.agron.iastate.edu/request/download.phtml) | Archived METARs | Global METAR archive, used for backfill. |
+
+## Caveats
+
+- **Point vs grid.** A forecast is for a model grid cell; an observation is
+  for one instrument. Some of the error is that mismatch, not forecast skill.
+- **METAR precision.** Temperature and dew point are reported in whole
+  degrees, so ±0.5 °C of every error is rounding.
+- **Gusts are excluded.** METAR only reports a gust when it beats the mean
+  wind by 10 kt or more, so "no gust" is not an observation of zero.
+- **Wind direction** is only scored when the observed wind is at least 5 kt.
+- **Previous-run lead times are nominal** (exact multiples of 24 h); the real
+  age of the model run is a few hours more.
+- **Pressure**: METAR reports QNH, which matches mean sea-level pressure
+  closely at low airports but less so at Queenstown (357 m).
+- **One season.** Spring 2026 only, so far.
+
+## Possible next steps
+
+- Publish `dbt docs` to GitHub Pages
+- Add MetService or NIWA forecasts (needs an API key and a licence check)
+- Score rain (METAR present weather codes) as a yes/no forecast
+- Move the warehouse to Postgres or MotherDuck to allow concurrent readers
+
+## Layout
+
+```
+dags/                 Airflow DAGs + shared assets/pool definitions
+src/nzweather/        API clients, DuckDB raw layer, CLI
+dbt/                  dbt project (models, tests, macros, seeds, analyses)
+dashboard/            Streamlit app
+tests/                pytest suite with saved API payloads
+docker-compose.yaml   Airflow 3 (LocalExecutor) + Postgres
+```

@@ -1,0 +1,7 @@
+nz_forecast_verification:
+  target: dev
+  outputs:
+    dev:
+      type: duckdb
+      path: "{{ env_var('NZWEATHER_DUCKDB_PATH', '../data/warehouse.duckdb') }}"
+      threads: 4
