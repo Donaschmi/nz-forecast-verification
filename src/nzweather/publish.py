@@ -86,9 +86,13 @@ def export_site_data(out_dir: Path | str) -> None:
             "rain_reliability.json": _rows(
                 con,
                 """
-                select station_id, model, probability_bucket_pct, n_hours, n_rainy_hours
+                -- The previous-runs archive has no probabilities, so these come
+                -- from the hourly snapshots, 18 to 30 hours ahead.
+                select station_id, model, probability_bucket_pct,
+                       sum(n_hours) as n_hours, sum(n_rainy_hours) as n_rainy_hours
                 from marts.mart_rain_reliability
-                where forecast_source = 'previous_runs' and lead_hours = 24
+                where lead_hours between 18 and 30
+                group by all
                 order by station_id, model, probability_bucket_pct
                 """,
             ),
