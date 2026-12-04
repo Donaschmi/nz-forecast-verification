@@ -371,10 +371,12 @@ function renderRain() {
     xFormat: (x) => `${x}%`, yTickFormat: (t) => `${t}%`,
     tooltipHead: (x) => `Forecast said ${x}% chance of rain; it rained:`,
   });
+  const totalHours = [...rel.values()].reduce((s, a) => s + a.n, 0);
   const missing = Object.keys(MODELS).filter((m) => !relModels.includes(m)).map((m) => MODELS[m].label);
-  $("#rel-note").textContent = missing.length
-    ? `${missing.join(" and ")} ${missing.length > 1 ? "do" : "does"} not publish a rain probability, so ${missing.length > 1 ? "they are" : "it is"} not shown here.`
-    : "";
+  $("#rel-note").textContent =
+    "Rain probabilities are only in the live hourly forecasts, so this chart fills in as the site keeps running" +
+    ` (${fmtInt(totalHours)} forecast hours so far).` +
+    (missing.length && relModels.length ? ` ${missing.join(" and ")} publish no rain probability.` : "");
 }
 
 function renderAll() {
