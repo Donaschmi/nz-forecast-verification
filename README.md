@@ -1,19 +1,25 @@
 # How good are NZ weather forecasts?
 
-An Airflow + dbt + DuckDB pipeline that collects weather forecasts for four New
+An Airflow + dbt + DuckDB pipeline that collects weather forecasts for seven New
 Zealand airports, waits for reality to happen, and scores the forecasts against
 what the airport weather stations actually reported.
 
 ![CI](https://github.com/Donaschmi/nz-forecast-verification/actions/workflows/ci.yml/badge.svg)
 
-**Stations:** Auckland (NZAA), Wellington (NZWN), Christchurch (NZCH), Queenstown (NZQN)
+**Live results: [donaschmi.github.io/nz-forecast-verification](https://donaschmi.github.io/nz-forecast-verification/)**, refreshed every six hours.
+
+**Stations:** Auckland (NZAA), Hamilton (NZHN), Ohakea (NZOH, near Palmerston North), Wellington (NZWN),
+Christchurch (NZCH), Queenstown (NZQN), Dunedin (NZDN). These are the NZ airports whose METARs are
+published internationally; regional airports such as Tauranga, Napier or Nelson only publish through MetService.
 **Forecast models:** ECMWF IFS, NOAA GFS, DWD ICON, UK Met Office UM (all via [Open-Meteo](https://open-meteo.com))
 **Observations:** METAR reports, the half-hourly airport weather reports used by pilots
 **Variables:** temperature, dew point, wind speed, wind direction, sea-level pressure
 
 ## First findings (1 Sep – 3 Dec 2026)
 
-About 1.3 million forecast/observation pairs over 94 days of the NZ spring.
+About 1.3 million forecast/observation pairs over 94 days of the NZ spring, for
+the original four airports (Hamilton, Ohakea and Dunedin were added later and
+appear on the website).
 Every number below comes from `marts.mart_forecast_skill` and
 `marts.mart_skill_by_wind_sector`. MAE is mean absolute error; bias is
 forecast minus observed.
@@ -73,6 +79,7 @@ flowchart LR
     RAW -. asset events .-> D4
     D4 -->|dbt build| STG
     MARTS --> DASH[Streamlit dashboard]
+    MARTS --> SITE[Static website<br/>GitHub Pages]
 ```
 
 ### Airflow (`dags/`)
@@ -125,6 +132,22 @@ marts/          fct_forecast_verification  each forecast paired with its observa
   north (350° vs 10° is −20°, not 340°).
 - **No package dependencies**: the two generic tests normally taken from
   `dbt_utils` are small macros in `macros/`.
+
+### Public website (`site/`)
+
+A dependency-free static page (plain HTML, CSS and hand-written SVG charts)
+reading JSON exported from the marts. The `publish` workflow rebuilds it every
+six hours on GitHub Actions, running the same loaders and dbt project as
+Airflow:
+
+1. restore the raw tables from Parquet files on the `raw-data` release
+   (about 5 MB; everything else is rebuilt, so raw is the only state),
+2. load the last three days, recent METARs and a forecast snapshot,
+3. `dbt build`, so a failing test stops bad data from being published,
+4. save the raw tables back, export JSON, deploy to GitHub Pages.
+
+Preview locally with `python -m nzweather export-site site/data` and
+`python -m http.server -d site`.
 
 ### Two kinds of lead time
 
@@ -215,6 +238,7 @@ dags/                 Airflow DAGs + shared assets/pool definitions
 src/nzweather/        API clients, DuckDB raw layer, CLI
 dbt/                  dbt project (models, tests, macros, seeds, analyses)
 dashboard/            Streamlit app
+site/                 public website (static, deployed to GitHub Pages)
 tests/                pytest suite with saved API payloads
 docker-compose.yaml   Airflow 3 (LocalExecutor) + Postgres
 ```

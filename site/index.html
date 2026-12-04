@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>How good are NZ weather forecasts?</title>
+  <meta name="description" content="Four global weather models, scored every day against what New Zealand airport weather stations actually reported.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='14' fill='%23257de0'/></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <p class="eyebrow">Forecast verification · Aotearoa New Zealand</p>
+      <h1>How good are NZ weather forecasts?</h1>
+      <p class="lede">
+        Every day this site collects forecasts from four global weather models for seven
+        New Zealand airports, waits for the weather to happen, and scores each forecast
+        against what the airport's weather station actually reported.
+      </p>
+      <div class="tiles" id="tiles" aria-live="polite"></div>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section class="controls" aria-label="Filters">
+      <label>Place
+        <select id="station"></select>
+      </label>
+      <label>Measure
+        <select id="variable"></select>
+      </label>
+    </section>
+
+    <section class="card">
+      <header>
+        <h2 id="recent-title">Forecast vs reality, last 10 days</h2>
+        <p class="sub" id="recent-sub"></p>
+      </header>
+      <div class="legend" id="recent-legend"></div>
+      <div class="chart" id="recent-chart" role="img"></div>
+    </section>
+
+    <section class="card">
+      <header>
+        <h2>How error grows with lead time</h2>
+        <p class="sub" id="growth-sub"></p>
+      </header>
+      <div class="segmented" role="radiogroup" aria-label="Forecast source" id="source">
+        <button role="radio" aria-checked="true" data-source="previous_runs">Days ahead (1 to 7)</button>
+        <button role="radio" aria-checked="false" data-source="live_snapshot">Hours ahead (0 to 48)</button>
+      </div>
+      <div class="legend" id="growth-legend"></div>
+      <div class="chart" id="growth-chart" role="img"></div>
+      <p class="note" id="growth-note"></p>
+    </section>
+
+    <section class="card">
+      <header>
+        <h2>Leaderboard, one day ahead</h2>
+        <p class="sub">Mean absolute error at 24 hours. Lower is better; the best model in each place is in bold.
+          Bias is forecast minus observed: negative means the forecast was too low.</p>
+      </header>
+      <div class="table-wrap"><table id="leaderboard"></table></div>
+    </section>
+
+    <section class="card prose">
+      <h2>How it works</h2>
+      <p>
+        <strong>Forecasts</strong> come from <a href="https://open-meteo.com">Open-Meteo</a>, for the
+        ECMWF IFS, NOAA GFS, DWD ICON and UK Met Office models, queried at each airport's exact position
+        and height. Past forecasts come from Open-Meteo's previous-runs archive, in one-day steps.
+        Hourly forecasts are captured live, so they build up over time.
+      </p>
+      <p>
+        <strong>Observations</strong> are METARs, the routine airport weather reports used by pilots,
+        from <a href="https://aviationweather.gov">aviationweather.gov</a> and the
+        <a href="https://mesonet.agron.iastate.edu">Iowa Environmental Mesonet</a> archive. These seven
+        are the New Zealand airports whose METARs are published internationally.
+      </p>
+      <p>
+        <strong>The pipeline</strong> is Python for loading, <a href="https://www.getdbt.com">dbt</a> on
+        <a href="https://duckdb.org">DuckDB</a> for every transformation and test, and
+        <a href="https://airflow.apache.org">Apache Airflow</a> for scheduling. This site is rebuilt every
+        six hours by GitHub Actions running the same code.
+      </p>
+      <h3>Things to keep in mind</h3>
+      <ul>
+        <li>A model forecasts the average over a grid cell several kilometres wide; a weather station measures one spot. Part of every error is that mismatch.</li>
+        <li>METAR temperatures are whole degrees, so about ±0.5 °C of any temperature error is rounding.</li>
+        <li>Wind direction is only scored when the observed wind is at least 5 knots.</li>
+        <li>Ohakea is an air force base about 25 km from Palmerston North.</li>
+      </ul>
+      <p class="source">
+        Source code, data model and tests:
+        <a href="https://github.com/Donaschmi/nz-forecast-verification">github.com/Donaschmi/nz-forecast-verification</a>
+      </p>
+    </section>
+  </main>
+
+  <footer class="wrap footer" id="footer"></footer>
+
+  <div class="tooltip" id="tooltip" role="tooltip" hidden></div>
+  <script src="app.js" type="module"></script>
+</body>
+</html>

@@ -21,6 +21,10 @@ class Station:
     elevation_m: float
 
 
+# These seven are the NZ airports whose METARs are distributed internationally
+# (and so reach aviationweather.gov and the IEM archive). Regional airports
+# such as Tauranga, Napier or Nelson only publish through MetService.
+#
 # Coordinates and elevations are the METAR station positions reported by
 # aviationweather.gov. Open-Meteo is queried at exactly these points, with the
 # station elevation passed through so its temperature downscaling matches the
@@ -30,6 +34,9 @@ STATIONS: tuple[Station, ...] = (
     Station("NZWN", "Wellington", -41.331, 174.806, 12),
     Station("NZCH", "Christchurch", -43.489, 172.532, 37),
     Station("NZQN", "Queenstown", -45.021, 168.739, 357),
+    Station("NZHN", "Hamilton", -37.867, 175.332, 52),
+    Station("NZOH", "Ohakea", -40.196, 175.381, 45),  # RNZAF base, 25 km from Palmerston North
+    Station("NZDN", "Dunedin", -45.928, 170.198, 2),
 )
 
 # Open-Meteo model identifiers. All four are global models with data over NZ

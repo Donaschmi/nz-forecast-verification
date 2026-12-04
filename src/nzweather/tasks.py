@@ -8,6 +8,7 @@ run and debugged without Airflow.
 from __future__ import annotations
 
 import logging
+from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 
 from nzweather import clients
@@ -26,9 +27,13 @@ def ingest_recent_metar(hours: int = 6) -> int:
         return upsert(con, "raw.awc_metar", rows)
 
 
-def ingest_metar_archive(start: date, end: date) -> int:
+def _stations(only: Iterable[str] | None):
+    return [s for s in STATIONS if only is None or s.icao in set(only)]
+
+
+def ingest_metar_archive(start: date, end: date, only: Iterable[str] | None = None) -> int:
     """Load archived METARs for UTC dates [start, end)."""
-    rows = clients.fetch_iem_asos(STATION_IDS, start, end)
+    rows = clients.fetch_iem_asos([s.icao for s in _stations(only)], start, end)
     with connect() as con:
         return upsert(con, "raw.iem_asos", rows)
 
@@ -44,10 +49,10 @@ def ingest_forecast_snapshot(issued_at: datetime | None = None) -> int:
         return upsert(con, "raw.openmeteo_forecast_snapshots", rows)
 
 
-def ingest_previous_runs(start: date, end: date) -> int:
+def ingest_previous_runs(start: date, end: date, only: Iterable[str] | None = None) -> int:
     """Load forecasts of every lead day for valid dates [start, end] (inclusive)."""
     rows = []
-    for station in STATIONS:
+    for station in _stations(only):
         # One request per model keeps URLs short and isolates a failing model.
         for model in MODELS:
             rows += clients.fetch_openmeteo_previous_runs(station, [model], start, end)
@@ -55,12 +60,15 @@ def ingest_previous_runs(start: date, end: date) -> int:
         return upsert(con, "raw.openmeteo_previous_runs", rows)
 
 
-def backfill(start: date, end: date, chunk_days: int = 14) -> None:
-    """Historical load for [start, end): observations plus past forecasts."""
+def backfill(start: date, end: date, chunk_days: int = 14, only: Iterable[str] | None = None) -> None:
+    """Historical load for [start, end): observations plus past forecasts.
+
+    ``only`` restricts the load to some station ids, e.g. after adding a station.
+    """
     cursor = start
     while cursor < end:
         chunk_end = min(cursor + timedelta(days=chunk_days), end)
         log.info("backfilling %s -> %s", cursor, chunk_end)
-        ingest_metar_archive(cursor, chunk_end)
-        ingest_previous_runs(cursor, chunk_end - timedelta(days=1))
+        ingest_metar_archive(cursor, chunk_end, only)
+        ingest_previous_runs(cursor, chunk_end - timedelta(days=1), only)
         cursor = chunk_end
