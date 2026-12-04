@@ -47,5 +47,5 @@ inner join {{ ref('stations') }} as s
 where f.precip_mm is not null
   and o.is_precipitating is not null
 {% if is_incremental() %}
-  and f.valid_at >= (select max(valid_at) from {{ this }}) - to_days({{ var('lookback_days') }})
+  and f.valid_at >= (select coalesce(max(valid_at), '1900-01-01'::timestamp) from {{ this }}) - to_days({{ var('lookback_days') }})
 {% endif %}

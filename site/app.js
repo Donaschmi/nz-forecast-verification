@@ -182,7 +182,7 @@ function lineChart(container, { series, xTicks, xFormat, yUnit, digits, tooltipH
 
 function legend(el, items) {
   el.innerHTML = items
-    .map((it) => `<span><i class="${it.dashed ? "dashed" : ""}" style="background:${it.color}"></i>${it.name}</span>`)
+    .map((it) => `<span><i class="${it.dashed ? "dashed" : ""}" style="background:${it.color};color:${it.color}"></i>${it.name}</span>`)
     .join("");
 }
 
