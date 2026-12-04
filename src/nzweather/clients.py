@@ -46,7 +46,8 @@ def _session() -> requests.Session:
 
 
 def _get(url: str, params: dict | list) -> requests.Response:
-    resp = _session().get(url, params=params, timeout=60)
+    # (connect, read): the previous-runs API can take over a minute on long ranges.
+    resp = _session().get(url, params=params, timeout=(10, 180))
     resp.raise_for_status()
     return resp
 
