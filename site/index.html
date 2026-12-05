@@ -32,6 +32,27 @@
       </label>
     </section>
 
+    <section class="card" id="map-card">
+      <header>
+        <h2 id="map-title">Where forecasts miss most</h2>
+        <p class="sub" id="map-sub"></p>
+      </header>
+      <div class="map-controls">
+        <div class="segmented" role="radiogroup" aria-label="Model" id="map-model"></div>
+        <label class="inline">Days ahead
+          <select id="map-lead"></select>
+        </label>
+      </div>
+      <div class="map-layout">
+        <div class="chart map" id="map" role="img" aria-label="Map of New Zealand with one marker per airport, coloured by forecast error"></div>
+        <div class="map-side">
+          <div class="scale" id="map-scale"></div>
+          <ol class="ranking" id="map-ranking"></ol>
+          <p class="note">Click an airport to focus the rest of the page on it.</p>
+        </div>
+      </div>
+    </section>
+
     <section class="card">
       <header>
         <h2 id="recent-title">Forecast vs reality, last 10 days</h2>
@@ -53,6 +74,20 @@
       <div class="legend" id="growth-legend"></div>
       <div class="chart" id="growth-chart" role="img"></div>
       <p class="note" id="growth-note"></p>
+    </section>
+
+    <section class="card" id="skill-card">
+      <header>
+        <h2>Better than a simple guess?</h2>
+        <p class="sub" id="skill-sub"></p>
+      </header>
+      <div class="segmented" role="radiogroup" aria-label="Baseline" id="baseline">
+        <button role="radio" aria-checked="true" data-baseline="persistence">vs “same as now”</button>
+        <button role="radio" aria-checked="false" data-baseline="climatology">vs “a normal day”</button>
+      </div>
+      <div class="legend" id="skill-legend"></div>
+      <div class="chart" id="skill-chart" role="img"></div>
+      <p class="note" id="skill-note"></p>
     </section>
 
     <section class="card">
@@ -98,6 +133,14 @@
         <a href="https://duckdb.org">DuckDB</a> for every transformation and test, and
         <a href="https://airflow.apache.org">Apache Airflow</a> for scheduling. This site is rebuilt every
         six hours by GitHub Actions running the same code.
+      </p>
+      <p>
+        <strong>Skill scores</strong> compare each model with two forecasts anyone could make without one:
+        <em>persistence</em> (the weather at the time the forecast was made, at the same hour of day) and
+        <em>climatology</em> (the 2011 to 2025 average for that airport, month and hour). A score of 60%
+        means the model's squared error is 60% smaller than the baseline's; 0% means no better.
+        The long-term METAR archive only covers Auckland, Wellington, Christchurch and Queenstown well
+        enough for a climatology, so that comparison uses those four.
       </p>
       <h3>Things to keep in mind</h3>
       <ul>

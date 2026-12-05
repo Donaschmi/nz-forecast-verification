@@ -22,6 +22,9 @@ vars:
   # precipitation (mm) in that hour. 0.2 mm is light drizzle; lower values
   # are mostly model noise.
   rain_threshold_mm: 0.2
+  # A climatology cell (station x month x hour) needs at least this many
+  # archived reports, about two years' worth, to count as a baseline.
+  min_climatology_obs: 50
 
 models:
   nz_forecast_verification:

@@ -4,6 +4,7 @@ python -m nzweather backfill --days 90
 python -m nzweather metar
 python -m nzweather snapshot
 python -m nzweather export-site site/data
+python -m nzweather climatology
 python -m nzweather dump-raw snapshot_dir / load-raw snapshot_dir
 """
 
@@ -30,6 +31,7 @@ def main(argv: list[str] | None = None) -> None:
     m.add_argument("--hours", type=int, default=6)
 
     sub.add_parser("snapshot", help="store the current forecast for every station and model")
+    sub.add_parser("climatology", help="rebuild dbt/seeds/station_climatology.csv from the METAR archive")
 
     for name, help_text in (
         ("export-site", "write the marts as JSON for the static website"),
@@ -49,6 +51,10 @@ def main(argv: list[str] | None = None) -> None:
         tasks.ingest_recent_metar(args.hours)
     elif args.cmd == "snapshot":
         tasks.ingest_forecast_snapshot()
+    elif args.cmd == "climatology":
+        from nzweather import climatology
+
+        climatology.build_seed()
     else:
         from nzweather import publish
 

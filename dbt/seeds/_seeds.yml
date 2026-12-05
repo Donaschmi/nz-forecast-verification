@@ -3,7 +3,7 @@ version: 2
 seeds:
   - name: stations
     description: >
-      The four airports tracked. Kept in sync with `src/nzweather/config.py`
+      The seven airports tracked. Kept in sync with `src/nzweather/config.py`
       by `tests/test_config.py`.
     config:
       column_types:
@@ -15,3 +15,47 @@ seeds:
         data_tests: [unique, not_null]
       - name: city
         data_tests: [unique, not_null]
+
+  - name: station_climatology
+    description: >
+      The long-term average at each airport by calendar month and UTC hour,
+      from routine METARs 2011 to 2025 (Iowa Environmental Mesonet archive).
+      Built by `python -m nzweather climatology`. It is the "climatology"
+      baseline of the skill scores. The archive only has a long record for
+      some airports, so n_obs is kept and int_verification__baselines ignores
+      cells with fewer than var('min_climatology_obs') reports.
+    config:
+      column_types:
+        station_id: varchar
+        month: integer
+        hour_utc: integer
+        n_obs: integer
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, month, hour_utc]
+    columns:
+      - name: station_id
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stations')
+                field: station_id
+      - name: month
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 1, max_value: 12}}
+      - name: hour_utc
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0, max_value: 23}}
+      - name: temp_c
+        data_tests:
+          - within_range: {arguments: {min_value: -20, max_value: 40}}
+      - name: wind_speed_kt
+        data_tests:
+          - within_range: {arguments: {min_value: 0, max_value: 60}}
+      - name: pressure_hpa
+        data_tests:
+          - within_range: {arguments: {min_value: 950, max_value: 1050}}

@@ -49,6 +49,15 @@ speed is under-forecast by 2.0 kt in northerlies and 3.1 kt in southerlies.
 1.18 °C one day ahead to 1.77 °C six days ahead. ECMWF goes from 1.39 °C to
 2.04 °C seven days ahead.
 
+**6. Wind is where the models earn the least.** Skill scores (from
+`marts.mart_skill_scores`, 1 Sep – 5 Dec) compare each model with a forecast
+that needs no model. One day ahead, every model's squared temperature error is
+57–83% smaller than "same as now" (persistence) and pressure is 97–98%
+smaller. For wind speed against the 2011–2025 average for that airport, month
+and hour (climatology), the gain is only 15–37% one day ahead, and by six days
+ahead all four models are *worse* than the climate average (−8% to −24%, over
+Auckland, Wellington, Christchurch and Queenstown).
+
 These results cover one season and four points, so treat them as a
 description of this data, not a general ranking of the models. See
 [Caveats](#caveats).
@@ -117,13 +126,39 @@ Design choices worth calling out:
 staging/        one model per source: rename, convert units (°F → °C, inHg → hPa)
 intermediate/   int_observations__hourly   one on-the-hour METAR per station, both sources merged
                 int_forecasts__long        both forecast sources stacked and unpivoted to one row per variable
+                int_verification__baselines  day 1-7 forecasts next to the persistence and climatology forecasts
+seeds/          stations                   the seven airports
+                station_climatology        2011-2025 METAR averages by airport, month and UTC hour
 marts/          fct_forecast_verification  each forecast paired with its observation (incremental)
                 mart_forecast_skill        bias / MAE / RMSE / p90 by city, model, lead time, variable
                 mart_skill_by_wind_sector  wind error by observed wind direction
+                mart_lead_time_decay       error by model and lead day (0-7), and how many times the day-1 error it is
+                mart_skill_scores          skill vs persistence and climatology: 1 - MSE(model) / MSE(baseline)
                 fct_rain_verification      each hourly rain forecast paired with "was it raining?" (incremental)
                 mart_rain_skill            hits, misses, false alarms, POD / FAR / CSI / frequency bias, Brier score
                 mart_rain_reliability      observed rain frequency per 10% bucket of forecast probability
 ```
+
+### Skill scores
+
+An error of 1.3 °C means little on its own. Skill scores say how much better a
+model is than a forecast anyone could make without one, scored on exactly the
+same hours: `skill = 1 - MSE(model) / MSE(baseline)`, so 1 is perfect, 0 is no
+better, and below 0 is worse.
+
+- **Persistence:** the observation when the forecast was issued. For lead day
+  N that is the same hour of day N days earlier, so the daily cycle is kept.
+- **Climatology:** the average for that airport, calendar month and UTC hour
+  over 2011–2025, a committed seed built from the IEM METAR archive by
+  `python -m nzweather climatology`. The archive only has a long enough record
+  (at least about two years per cell, `min_climatology_obs`) for Auckland,
+  Wellington, Christchurch and Queenstown, so climatology skill covers those
+  four. The seed keeps the report count per cell so this choice is visible
+  and tested, not hidden in the script.
+
+The mart keeps the sums of squared errors, not only the score, so the website
+pools airports correctly (sum, then divide) instead of averaging ratios.
+Wind direction has no meaningful average and is not scored this way.
 
 ### Rain
 
@@ -143,18 +178,22 @@ METARs say whether precipitation is falling at report time (`-RA`, `SHRA`,
 - **Incremental fact table** with `delete+insert` on a surrogate key. Each run
   re-merges a trailing 10-day window, because late observations and newly
   loaded lead days both land on valid hours that already exist.
-- **58 tests**: uniqueness of every grain, relationships to the stations seed,
-  physical plausibility ranges, accepted values, source freshness, two
-  singular tests (no observations from the future; `issued_at + lead = valid_at`)
-  and a **dbt unit test** checking that wind direction error wraps around
-  north (350° vs 10° is −20°, not 340°).
+- **69 data tests and 3 unit tests**: uniqueness of every grain, relationships
+  to the seeds, physical plausibility ranges, accepted values, source
+  freshness, singular tests (no observations from the future;
+  `issued_at + lead = valid_at`; persistence really is the observation at issue
+  time; a warn-level check that week-ahead error exceeds day-ahead error), and
+  **dbt unit tests** checking that wind direction error wraps around north
+  (350° vs 10° is −20°, not 340°) and that skill scores compare squared errors
+  on the same hours.
 - **No package dependencies**: the two generic tests normally taken from
   `dbt_utils` are small macros in `macros/`.
 
 ### Public website (`site/`)
 
-A dependency-free static page (plain HTML, CSS and hand-written SVG charts)
-reading JSON exported from the marts. The `publish` workflow rebuilds it every
+A dependency-free static page (plain HTML, CSS and hand-written SVG charts,
+including a map of New Zealand drawn from Natural Earth's public-domain
+coastline) reading JSON exported from the marts. The `publish` workflow rebuilds it every
 six hours on GitHub Actions, running the same loaders and dbt project as
 Airflow:
 
@@ -225,7 +264,7 @@ whole `dbt build` on every push.
 | [Open-Meteo Forecast API](https://open-meteo.com/en/docs) | Live forecasts | Free, no key, non-commercial use. Queried at the airport's exact coordinates and elevation. |
 | [Open-Meteo Previous Runs API](https://open-meteo.com/en/docs/previous-runs-api) | Past forecasts, lead 0–7 days | Same terms. |
 | [aviationweather.gov Data API](https://aviationweather.gov/data/api/) | Recent METARs | NOAA, public domain. Keeps about 8 days. |
-| [Iowa Environmental Mesonet ASOS](https://mesonet.agron.iastate.edu/request/download.phtml) | Archived METARs | Global METAR archive, used for backfill. |
+| [Iowa Environmental Mesonet ASOS](https://mesonet.agron.iastate.edu/request/download.phtml) | Archived METARs | Global METAR archive, used for backfill and for the 2011–2025 climatology. |
 
 ## Caveats
 

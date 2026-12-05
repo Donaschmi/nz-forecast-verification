@@ -200,3 +200,31 @@ td .of { color: var(--text-secondary); font-size: 12px; margin-left: 4px; }
   .hero { padding: 36px 0 28px; }
   .card { padding: 16px 14px 12px; }
 }
+
+/* ---------- map ---------- */
+.map-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; }
+.map-controls .inline { display: flex; align-items: center; gap: 8px; margin-top: 14px; font-size: 14px; color: var(--text-secondary); }
+.map-layout { display: grid; grid-template-columns: minmax(0, 3fr) minmax(200px, 2fr); gap: 24px; align-items: start; margin-top: 12px; }
+.chart.map { max-width: 460px; }
+.chart.map .land { fill: var(--grid); stroke: var(--axis); stroke-width: 0.75; }
+.chart.map .marker { cursor: pointer; }
+.chart.map .marker circle.dot { stroke: var(--surface-1); stroke-width: 2; }
+.chart.map .marker circle.hit { fill: transparent; }
+.chart.map .marker circle.ring { fill: none; stroke: none; }
+.chart.map .marker.selected circle.ring { stroke: var(--text-primary); stroke-width: 2; fill: none; }
+.chart.map .marker text { fill: var(--text-primary); font-size: 12px; }
+.chart.map .marker text.value { fill: var(--text-secondary); font-variant-numeric: tabular-nums; }
+.chart.map .marker:focus-visible { outline: none; }
+.chart.map .marker:focus-visible circle.ring { stroke: var(--accent); stroke-width: 2; fill: none; }
+.scale { font-size: 12px; color: var(--text-secondary); }
+.scale .bar { height: 10px; border-radius: 5px; margin: 6px 0 4px; }
+.scale .ends { display: flex; justify-content: space-between; font-variant-numeric: tabular-nums; }
+.ranking { list-style: none; padding: 0; margin: 14px 0 0; font-size: 14px; }
+.ranking li { display: flex; align-items: center; gap: 8px; padding: 5px 0; border-bottom: 1px solid var(--border); cursor: pointer; font-variant-numeric: tabular-nums; }
+.ranking li.selected { font-weight: 650; }
+.ranking li i { width: 10px; height: 10px; border-radius: 50%; display: inline-block; flex: none; }
+.ranking li .v { margin-left: auto; }
+@media (max-width: 720px) {
+  .map-layout { grid-template-columns: 1fr; }
+  .chart.map { max-width: none; }
+}
