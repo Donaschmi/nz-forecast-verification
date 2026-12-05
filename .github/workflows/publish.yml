@@ -38,9 +38,6 @@ jobs:
   refresh:
     runs-on: ubuntu-latest
     timeout-minutes: 120 # the first run backfills from FIRST_DAY
-    environment:
-      name: github-pages
-      url: ${{ steps.deploy.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
 
@@ -96,5 +93,18 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: site
+
+  # Deploy is its own job (GitHub's recommended layout for Pages): the
+  # artifact is fully registered before deploy-pages looks for it, and if
+  # the Pages API has a hiccup, "Re-run failed jobs" retries only this step
+  # instead of reloading data and colliding with an already-uploaded artifact.
+  deploy:
+    needs: refresh
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
       - id: deploy
         uses: actions/deploy-pages@v4
