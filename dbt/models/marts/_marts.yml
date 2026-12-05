@@ -81,6 +81,62 @@ models:
           arguments:
             combination_of_columns: [station_id, model, forecast_source, lead_hours, probability_bucket_pct]
 
+  - name: mart_lead_time_decay
+    description: >
+      Bias, MAE and RMSE by model, variable and lead day (0 to 7), pooled over
+      all airports, plus how many times bigger the error is than at day 1.
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [model, variable, lead_days]
+    columns:
+      - name: lead_days
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [0, 1, 2, 3, 4, 5, 6, 7]
+                quote: false
+      - name: mae
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 0, max_value: 180}}
+      - name: mae_vs_day1
+        description: mae divided by the same model's day-1 mae for that variable.
+        data_tests:
+          - within_range: {arguments: {min_value: 0, max_value: 20}}
+
+  - name: mart_skill_scores
+    description: >
+      Skill of each model against two no-model baselines (persistence and
+      climatology), by airport, lead day and variable. skill_score is
+      1 - MSE(model) / MSE(baseline), on the same hours for both.
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, model, lead_hours, variable, baseline]
+    columns:
+      - name: baseline
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [persistence, climatology]
+      - name: lead_days
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4, 5, 6, 7]
+                quote: false
+      - name: skill_score
+        description: 1 is perfect, 0 is no better than the baseline, negative is worse. Can never exceed 1.
+        data_tests:
+          - within_range: {arguments: {min_value: -100, max_value: 1}}
+      - name: n_pairs
+        data_tests:
+          - not_null
+          - within_range: {arguments: {min_value: 1, max_value: 100000000}}
+
 unit_tests:
   - name: wind_direction_error_wraps_around_north
     description: A 350 deg forecast against a 10 deg observation is a -20 deg error, not 340 deg.
@@ -103,3 +159,20 @@ unit_tests:
       rows:
         - {variable: wind_dir_deg, error: -20, observed_wind_sector: N}
         - {variable: temp_c, error: -2, observed_wind_sector: N}
+
+  - name: skill_score_compares_squared_errors_on_the_same_hours
+    description: >
+      Model errors 1 and -1 (MSE 1) against persistence errors 2 and -2
+      (MSE 4) give a skill of 0.75. The climatology row only exists where the
+      climatology does, and an error of 0 against 2 is a perfect 1.
+    model: mart_skill_scores
+    given:
+      - input: ref('int_verification__baselines')
+        rows:
+          - {station_id: NZWN, model: m, lead_hours: 24, variable: temp_c, error: 1,  persistence_error: 2,  climatology_error: null}
+          - {station_id: NZWN, model: m, lead_hours: 24, variable: temp_c, error: -1, persistence_error: -2, climatology_error: null}
+          - {station_id: NZWN, model: m, lead_hours: 24, variable: temp_c, error: 0,  persistence_error: null, climatology_error: 2}
+    expect:
+      rows:
+        - {baseline: persistence, n_pairs: 2, skill_score: 0.75}
+        - {baseline: climatology, n_pairs: 1, skill_score: 1.0}

@@ -1,6 +1,8 @@
 // Static front end for the NZ forecast verification marts.
 // Reads the JSON written by `python -m nzweather export-site site/data`.
 
+import { NZ_COAST } from "./nz-coast.js";
+
 const MODELS = {
   ecmwf_ifs025: { label: "ECMWF", long: "ECMWF IFS (Europe)", slot: 1 },
   gfs_seamless: { label: "GFS", long: "NOAA GFS (USA)", slot: 2 },
@@ -17,7 +19,7 @@ const VARIABLES = {
 };
 
 const ALL = "ALL";
-const state = { station: "NZWN", variable: "temp_c", source: "previous_runs" };
+const state = { station: "NZWN", variable: "temp_c", source: "previous_runs", baseline: "persistence", mapModel: "ecmwf_ifs025", mapLead: 1 };
 let DATA;
 
 // ---------------------------------------------------------------- utilities
@@ -217,8 +219,20 @@ function renderTiles() {
     [`${days} days`, `since ${nzDay.format(utc(DATA.meta.first_valid_at))}`],
     [String(DATA.meta.stations.length), "airports, Auckland to Dunedin"],
     best ? [`±${fmt(best.mae)} °C`, `typical one-day temperature error of the best model (${MODELS[best.model].label})`] : null,
+    decayTile(),
   ].filter(Boolean);
   $("#tiles").innerHTML = tiles.map(([v, l]) => `<div class="tile"><div class="value">${v}</div><div class="label">${l}</div></div>`).join("");
+}
+
+// From mart_lead_time_decay: of the models that forecast a full week ahead,
+// the one with the smallest one-day temperature error.
+function decayTile() {
+  const temp = DATA.decay.filter((d) => d.variable === "temp_c");
+  const week = temp.filter((d) => d.lead_days === 7 && d.mae_vs_day1 != null);
+  const day1 = (m) => temp.find((d) => d.model === m && d.lead_days === 1)?.mae ?? Infinity;
+  const r = week.sort((a, b) => day1(a.model) - day1(b.model))[0];
+  if (!r) return null;
+  return [`${r.mae_vs_day1.toFixed(1)}×`, `how much bigger ${MODELS[r.model].label}'s temperature error is a week ahead than a day ahead`];
 }
 
 function renderRecent() {
@@ -265,9 +279,26 @@ function renderGrowth() {
     tooltipHead: (x) => (live ? `${x} hours ahead` : x === 0 ? "Latest run" : `${x} day${x > 1 ? "s" : ""} ahead`),
   });
   const n = agg.reduce((s, a) => s + a.n, 0);
+  let growth = "";
+  if (!live) {
+    const ratios = Object.keys(MODELS)
+      .map((m) => {
+        const d1 = agg.find((a) => a.model === m && a.lead === 24);
+        const d7 = agg.find((a) => a.model === m && a.lead === 168);
+        return d1 && d7 && d1.mae > 0 ? { m, r: d7.mae / d1.mae } : null;
+      })
+      .filter(Boolean)
+      .sort((a, b) => a.r - b.r);
+    if (ratios.length > 1) {
+      const lo = ratios[0], hi = ratios[ratios.length - 1];
+      growth = ` From one day to seven days ahead the error grows ${lo.r.toFixed(1)}× (${MODELS[lo.m].label}) to ${hi.r.toFixed(1)}× (${MODELS[hi.m].label}).`;
+    }
+    const short = Object.keys(MODELS).filter((m) => agg.some((a) => a.model === m) && !agg.some((a) => a.model === m && a.lead === 168));
+    if (short.length) growth += ` ${short.map((m) => MODELS[m].label).join(" and ")} archive${short.length > 1 ? "s stop" : " stops"} at six days.`;
+  }
   $("#growth-note").textContent = live
     ? `Hourly forecasts are captured live, so this view fills in over time (${fmtInt(n)} pairs so far).`
-    : `Based on ${fmtInt(n)} forecast/observation pairs.`;
+    : `Based on ${fmtInt(n)} forecast/observation pairs.${growth}`;
 }
 
 function renderLeaderboard() {
@@ -379,9 +410,163 @@ function renderRain() {
     (missing.length && relModels.length ? ` ${missing.join(" and ")} publish no rain probability.` : "");
 }
 
+// ---------------------------------------------------------------- skill vs baselines
+
+const BASELINES = {
+  persistence: { short: "same as now", long: "persistence: the weather at the time the forecast was made, at the same hour of day" },
+  climatology: { short: "a normal day", long: "climatology: the 2011–2025 average for that airport, month and hour" },
+};
+
+function renderSkill() {
+  const v = VARIABLES[state.variable];
+  const b = BASELINES[state.baseline];
+  const pooled = new Map();
+  for (const r of DATA.skillScores) {
+    if (r.variable !== state.variable || r.baseline !== state.baseline) continue;
+    if (state.station !== ALL && r.station_id !== state.station) continue;
+    const k = `${r.model}|${r.lead_days}`;
+    const a = pooled.get(k) || { model: r.model, lead: r.lead_days, n: 0, sm: 0, sb: 0 };
+    a.n += r.n_pairs; a.sm += r.sse_model; a.sb += r.sse_baseline;
+    pooled.set(k, a);
+  }
+  const agg = [...pooled.values()].map((a) => ({ ...a, skill: a.sb > 0 ? 100 * (1 - a.sm / a.sb) : null }));
+  const places = state.baseline === "climatology" && state.station === ALL
+    ? "Auckland, Wellington, Christchurch and Queenstown"
+    : cityOf(state.station);
+  $("#skill-sub").textContent =
+    `How much smaller each model's ${v.label.toLowerCase()} error is than guessing “${b.short}” (${b.long}), in ${places}. ` +
+    "100% would be a perfect forecast; 0% is no better than the guess; below 0% is worse.";
+  const series = Object.keys(MODELS).map((m) => ({
+    key: m, name: MODELS[m].label, color: color(m),
+    points: agg.filter((a) => a.model === m).sort((a, b2) => a.lead - b2.lead).map((a) => [a.lead, a.skill]),
+  }));
+  const zero = { key: "zero", name: `No better than “${b.short}”`, color: css("--axis"), dashed: true, noTooltip: true, points: [[1, 0], [7, 0]] };
+  legend($("#skill-legend"), [...series, zero]);
+  const empty = state.variable === "wind_dir_deg";
+  lineChart($("#skill-chart"), {
+    series: empty ? [] : [zero, ...series], yUnit: "%", digits: 0, zeroLine: true,
+    xDomain: [1, 7], xTicks: [1, 2, 3, 4, 5, 6, 7],
+    xFormat: (x) => `${x}d`, yTickFormat: (t) => `${t}%`,
+    tooltipHead: (x) => `${x} day${x > 1 ? "s" : ""} ahead: skill vs “${b.short}”`,
+  });
+  // Hours per model (the same hours are scored for every model).
+  const perModel = Object.keys(MODELS).map((m) => agg.filter((a) => a.model === m).reduce((s, a) => s + a.n, 0));
+  const n = Math.max(0, ...perModel);
+  let note;
+  if (empty) note = "Wind direction has no meaningful average, so it gets no skill score.";
+  else if (!n && state.baseline === "climatology") note = `The METAR archive has too short a record for ${cityOf(state.station)} to build a climatology.`;
+  else note = `Skill = 1 − (model's mean squared error ÷ the guess's), on the same hours for both (up to ${fmtInt(n)} per model).`;
+  $("#skill-note").textContent = note;
+}
+
+// ---------------------------------------------------------------- map
+
+// Sequential ramp for error size: one hue, more ink = bigger error. Dark mode
+// gets its own steps (lighter = more contrast on a dark surface).
+const RAMP = {
+  light: ["#b6d5f8", "#6aabf1", "#257de0", "#1757ac", "#0e3d7e"],
+  dark: ["#1757ac", "#2370cd", "#338ced", "#6aabf1", "#b6d5f8"],
+};
+const isDark = () => matchMedia("(prefers-color-scheme: dark)").matches;
+function rampColor(t) {
+  const stops = RAMP[isDark() ? "dark" : "light"];
+  const x = Math.min(Math.max(t, 0), 1) * (stops.length - 1);
+  const i = Math.min(Math.floor(x), stops.length - 2);
+  const f = x - i;
+  const rgb = (h) => [1, 3, 5].map((k) => parseInt(h.slice(k, k + 2), 16));
+  const [a, b] = [rgb(stops[i]), rgb(stops[i + 1])];
+  return `rgb(${a.map((c, j) => Math.round(c + (b[j] - c) * f)).join(",")})`;
+}
+
+// Equirectangular projection, x squeezed by cos(41°S) so NZ keeps its shape.
+const MAP_BOUNDS = { lon: [166.2, 178.8], lat: [-47.5, -34.2] };
+const K = Math.cos((41 * Math.PI) / 180);
+
+function renderMap() {
+  const v = VARIABLES[state.variable];
+  const lead = state.mapLead * 24;
+  const container = $("#map");
+  container.innerHTML = "";
+  const width = Math.max(container.clientWidth, 280);
+  const spanX = (MAP_BOUNDS.lon[1] - MAP_BOUNDS.lon[0]) * K;
+  const spanY = MAP_BOUNDS.lat[1] - MAP_BOUNDS.lat[0];
+  const s = width / spanX;
+  const height = spanY * s;
+  const px = (lon) => (lon - MAP_BOUNDS.lon[0]) * K * s;
+  const py = (lat) => (MAP_BOUNDS.lat[1] - lat) * s;
+  const svg = svgEl("svg", { viewBox: `0 0 ${width} ${height}` });
+  container.appendChild(svg);
+  const d = NZ_COAST.map((ring) => ring.map(([lon, lat], i) => `${i ? "L" : "M"}${px(lon).toFixed(1)},${py(lat).toFixed(1)}`).join("") + "Z").join("");
+  svg.appendChild(svgEl("path", { d, class: "land" }));
+
+  // Colour domain: every airport and model at this lead, so switching model
+  // keeps the colours comparable.
+  const all = DATA.meta.stations.flatMap((st) =>
+    skillFor({ station: st.id, variable: state.variable, source: "previous_runs", lead }).map((a) => ({ ...a, id: st.id })),
+  );
+  const lo = Math.min(...all.map((a) => a.mae));
+  const hi = Math.max(...all.map((a) => a.mae));
+  const t = (x) => (hi > lo ? (x - lo) / (hi - lo) : 0.5);
+  const rows = DATA.meta.stations
+    .map((st) => ({ st, a: all.find((a) => a.id === st.id && a.model === state.mapModel) }))
+    .filter((r) => r.a);
+  const digits = v.digits === 0 ? 0 : 2;
+  const tip = $("#tooltip");
+
+  for (const { st, a } of rows) {
+    const g = svgEl("g", { class: `marker${st.id === state.station ? " selected" : ""}`, tabindex: 0, role: "button", "aria-label": `${st.city}: ${fmt(a.mae, digits)} ${v.unit} average error` });
+    const x = px(st.lon), y = py(st.lat);
+    g.appendChild(svgEl("circle", { class: "ring", cx: x, cy: y, r: 13 }));
+    g.appendChild(svgEl("circle", { class: "dot", cx: x, cy: y, r: 9, fill: rampColor(t(a.mae)) }));
+    g.appendChild(svgEl("circle", { class: "hit", cx: x, cy: y, r: 20 }));
+    const name = svgEl("text", { x: x + 16, y: y - 1 });
+    name.textContent = st.city;
+    const val = svgEl("text", { x: x + 16, y: y + 13, class: "value" });
+    val.textContent = `${fmt(a.mae, digits)} ${v.unit}`;
+    g.append(name, val);
+    const select = () => { state.station = st.id; $("#station").value = st.id; renderAll(); };
+    g.addEventListener("click", select);
+    g.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); select(); } });
+    g.addEventListener("pointermove", (e) => {
+      const others = all.filter((o) => o.id === st.id).sort((p, q) => p.mae - q.mae);
+      const rank = others.findIndex((o) => o.model === state.mapModel) + 1;
+      const sign = a.bias > 0 ? "+" : "";
+      tip.innerHTML = `<div class="t-head">${st.city}, ${state.mapLead} day${state.mapLead > 1 ? "s" : ""} ahead</div>
+        <div class="t-row"><span>${MODELS[state.mapModel].label} average error</span><span>${fmt(a.mae, digits)} ${v.unit}</span></div>
+        <div class="t-row"><span>Bias</span><span>${sign}${fmt(a.bias, digits)} ${v.unit}</span></div>
+        <div class="t-row"><span>Rank here</span><span>${rank} of ${others.length}</span></div>
+        <div class="t-row"><span>Pairs</span><span>${fmtInt(a.n)}</span></div>`;
+      tip.hidden = false;
+      const tx = e.clientX + 16 + tip.offsetWidth > window.innerWidth ? e.clientX - tip.offsetWidth - 16 : e.clientX + 16;
+      tip.style.left = `${tx}px`;
+      tip.style.top = `${e.clientY - 10}px`;
+    });
+    g.addEventListener("pointerleave", () => { tip.hidden = true; });
+    svg.appendChild(g);
+  }
+
+  const stops = RAMP[isDark() ? "dark" : "light"];
+  $("#map-scale").innerHTML = `Average ${v.label.toLowerCase()} error (${v.unit}), all models at this lead
+    <div class="bar" style="background:linear-gradient(90deg, ${stops.join(", ")})"></div>
+    <div class="ends"><span>${fmt(lo, digits)} smaller</span><span>bigger ${fmt(hi, digits)}</span></div>`;
+  $("#map-ranking").innerHTML = rows
+    .sort((p, q) => p.a.mae - q.a.mae)
+    .map(({ st, a }) => `<li data-id="${st.id}" class="${st.id === state.station ? "selected" : ""}"><i style="background:${rampColor(t(a.mae))}"></i>${st.city}<span class="v">${fmt(a.mae, digits)} ${v.unit}</span></li>`)
+    .join("");
+  for (const li of document.querySelectorAll("#map-ranking li")) {
+    li.addEventListener("click", () => { state.station = li.dataset.id; $("#station").value = li.dataset.id; renderAll(); });
+  }
+  $("#map-title").textContent = `Where ${MODELS[state.mapModel].label} misses most: ${v.label.toLowerCase()}`;
+  $("#map-sub").textContent =
+    `Average size of the ${v.label.toLowerCase()} error at each airport, ${state.mapLead} day${state.mapLead > 1 ? "s" : ""} ahead. ` +
+    `${isDark() ? "Brighter" : "Darker"} means a bigger miss. Pick a model to compare; the colour scale stays the same.`;
+}
+
 function renderAll() {
+  renderMap();
   renderRecent();
   renderGrowth();
+  renderSkill();
   renderLeaderboard();
   renderRain();
 }
@@ -390,12 +575,12 @@ function renderAll() {
 
 async function main() {
   const get = (f) => fetch(`data/${f}`).then((r) => r.json());
-  const [meta, skill, recent, rainSkill, rainReliability] = await Promise.all(
-    ["meta.json", "skill.json", "recent.json", "rain_skill.json", "rain_reliability.json"].map(get),
-  );
+  const files = ["meta.json", "skill.json", "recent.json", "rain_skill.json", "rain_reliability.json", "skill_scores.json", "lead_time_decay.json"];
+  const [meta, skill, recent, rainSkill, rainReliability, skillScores, decay] = await Promise.all(files.map(get));
   DATA = {
     meta, skill: table(skill), recent: table(recent),
     rainSkill: table(rainSkill), rainReliability: table(rainReliability),
+    skillScores: table(skillScores), decay: table(decay),
   };
 
   const stationSel = $("#station");
@@ -415,6 +600,30 @@ async function main() {
       state.source = btn.dataset.source;
       document.querySelectorAll("#source button").forEach((b) => b.setAttribute("aria-checked", String(b === btn)));
       renderGrowth();
+    });
+  }
+
+  const modelGroup = $("#map-model");
+  modelGroup.innerHTML = Object.entries(MODELS)
+    .map(([k, m]) => `<button role="radio" aria-checked="${k === state.mapModel}" data-model="${k}" title="${m.long}">${m.label}</button>`)
+    .join("");
+  for (const btn of modelGroup.querySelectorAll("button")) {
+    btn.addEventListener("click", () => {
+      state.mapModel = btn.dataset.model;
+      modelGroup.querySelectorAll("button").forEach((b) => b.setAttribute("aria-checked", String(b === btn)));
+      renderMap();
+    });
+  }
+  const leadSel = $("#map-lead");
+  leadSel.innerHTML = [1, 2, 3, 4, 5, 6, 7].map((d) => `<option value="${d}">${d}</option>`).join("");
+  leadSel.value = String(state.mapLead);
+  leadSel.addEventListener("change", () => { state.mapLead = Number(leadSel.value); renderMap(); });
+
+  for (const btn of document.querySelectorAll("#baseline button")) {
+    btn.addEventListener("click", () => {
+      state.baseline = btn.dataset.baseline;
+      document.querySelectorAll("#baseline button").forEach((b) => b.setAttribute("aria-checked", String(b === btn)));
+      renderSkill();
     });
   }
 

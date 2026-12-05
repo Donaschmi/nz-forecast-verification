@@ -65,6 +65,25 @@ def export_site_data(out_dir: Path | str) -> None:
                 order by station_id, variable, model, forecast_source, lead_hours
                 """,
             ),
+            # Skill against the no-model baselines. Sums of squared errors, so
+            # the site can pool places correctly before dividing.
+            "skill_scores.json": _rows(
+                con,
+                """
+                select station_id, model, lead_days, variable, baseline, n_pairs,
+                       round(sse_model, 2) as sse_model, round(sse_baseline, 2) as sse_baseline
+                from marts.mart_skill_scores
+                order by station_id, variable, baseline, model, lead_days
+                """,
+            ),
+            "lead_time_decay.json": _rows(
+                con,
+                """
+                select model, variable, lead_days, n_pairs, mae, mae_vs_day1
+                from marts.mart_lead_time_decay
+                order by variable, model, lead_days
+                """,
+            ),
             "wind_sectors.json": _rows(
                 con,
                 """

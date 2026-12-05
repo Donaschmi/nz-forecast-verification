@@ -23,3 +23,20 @@ models:
           - accepted_values:
               arguments:
                 values: [temp_c, dewpoint_c, wind_speed_kt, wind_dir_deg, pressure_hpa]
+
+  - name: int_verification__baselines
+    description: >
+      Day-ahead forecasts (lead days 1 to 7, previous-runs source) with the
+      persistence and climatology forecasts for the same hour, each with its
+      error against the same observation. Climatology is NULL where the
+      archive record is too short (see seed station_climatology).
+    columns:
+      - name: persistence_error
+        description: Observation at issued_at minus the observation at valid_at.
+      - name: climatology_error
+        description: Long-term mean for station, month and UTC hour minus the observation.
+      - name: variable
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [temp_c, dewpoint_c, wind_speed_kt, pressure_hpa]
