@@ -11,6 +11,8 @@ import logging
 from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 
+import requests
+
 from nzweather import clients
 from nzweather.config import MODELS, SNAPSHOT_HORIZON_HOURS, STATIONS
 from nzweather.warehouse import connect, upsert
@@ -18,6 +20,9 @@ from nzweather.warehouse import connect, upsert
 log = logging.getLogger(__name__)
 
 STATION_IDS = [s.icao for s in STATIONS]
+
+# aviationweather.gov keeps about this much METAR history.
+AWC_HISTORY_DAYS = 7
 
 
 def ingest_recent_metar(hours: int = 6) -> int:
@@ -69,6 +74,24 @@ def backfill(start: date, end: date, chunk_days: int = 7, only: Iterable[str] | 
     while cursor < end:
         chunk_end = min(cursor + timedelta(days=chunk_days), end)
         log.info("backfilling %s -> %s", cursor, chunk_end)
-        ingest_metar_archive(cursor, chunk_end, only)
+        try:
+            ingest_metar_archive(cursor, chunk_end, only)
+        except requests.RequestException:
+            # The IEM archive is a free service and sometimes unreachable. For
+            # the last few days aviationweather.gov has the same reports, so a
+            # routine refresh can carry on; older history cannot.
+            hours = (
+                int(
+                    (datetime.now(UTC) - datetime.combine(cursor, datetime.min.time(), UTC)).total_seconds()
+                    // 3600
+                )
+                + 1
+            )
+            if hours > AWC_HISTORY_DAYS * 24:
+                raise
+            log.warning(
+                "IEM archive unreachable; loading %s h of METARs from aviationweather.gov instead", hours
+            )
+            ingest_recent_metar(hours)
         ingest_previous_runs(cursor, chunk_end - timedelta(days=1), only)
         cursor = chunk_end
