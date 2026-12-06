@@ -11,6 +11,7 @@ select
     altimeter_hpa                      as pressure_hpa,
     raw_text,
     {{ metar_is_precipitating('raw_text') }} as is_precipitating,
+    {{ metar_recent_precipitation('raw_text') }} as had_recent_precipitation,
     'aviationweather.gov'              as observation_source,
     _loaded_at
 from {{ source('raw', 'awc_metar') }}

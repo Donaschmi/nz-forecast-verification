@@ -44,11 +44,15 @@ def export_site_data(out_dir: Path | str) -> None:
             from marts.fct_forecast_verification
             """
         ).fetchone()
+        rain_first = con.execute(
+            "select min(valid_at) from marts.fct_rain_verification where forecast_source = 'previous_runs'"
+        ).fetchone()[0]
         meta = {
             "generated_at": datetime.now(UTC).isoformat(timespec="minutes"),
             "n_pairs": summary[0],
             "first_valid_at": summary[1].isoformat(timespec="minutes"),
             "last_valid_at": summary[2].isoformat(timespec="minutes"),
+            "rain_first_valid_at": rain_first.isoformat(timespec="minutes") if rain_first else None,
             "stations": [
                 {"id": s.icao, "city": s.city, "lat": s.latitude, "lon": s.longitude} for s in STATIONS
             ],

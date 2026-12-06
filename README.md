@@ -11,7 +11,7 @@ what the airport weather stations actually reported.
 **Stations:** Auckland (NZAA), Hamilton (NZHN), Ohakea (NZOH, near Palmerston North), Wellington (NZWN),
 Christchurch (NZCH), Queenstown (NZQN), Dunedin (NZDN). These are the NZ airports whose METARs are
 published internationally; regional airports such as Tauranga, Napier or Nelson only publish through MetService.
-**Forecast models:** ECMWF IFS, NOAA GFS, DWD ICON, UK Met Office UM (all via [Open-Meteo](https://open-meteo.com))
+**Forecast models:** ECMWF IFS (0.25° open data), NOAA GFS, DWD ICON, UK Met Office UM (all via [Open-Meteo](https://open-meteo.com))
 **Observations:** METAR reports, the half-hourly airport weather reports used by pilots
 **Variables:** temperature, dew point, wind speed, wind direction, sea-level pressure, and rain (yes/no)
 
@@ -165,10 +165,13 @@ Wind direction has no meaningful average and is not scored this way.
 METARs say whether precipitation is falling at report time (`-RA`, `SHRA`,
 `DZ`, ...) but not how much fell, so rain is scored as a yes/no forecast:
 
-- **Observed:** the `metar_is_precipitating` macro reads the present-weather
-  group. Rain in the vicinity (`VC`), recent rain (`RE`) and remarks do not
-  count; an automatic station's "not available" (`//`) is NULL and dropped.
-  A dbt unit test covers each of those cases.
+- **Observed:** did it rain at any point in the hour? The forecast is an
+  hourly total, so the hour counts as wet when any report during it (NZ
+  airports report every 30 minutes) shows precipitation falling
+  (`metar_is_precipitating`) or recent precipitation that had just ended
+  (`RERA`, `RESHRA`..., `metar_recent_precipitation`). Rain in the vicinity
+  (`VC`) and remarks do not count; an automatic station's "not available"
+  (`//`) is NULL. dbt unit tests cover each of those cases.
 - **Forecast:** "rain" when the model's precipitation for the hour is at
   least 0.2 mm (`rain_threshold_mm`).
 - **Scores:** the standard contingency-table scores (probability of
@@ -271,17 +274,26 @@ whole `dbt build` on every push.
 - **Point vs grid.** A forecast is for a model grid cell; an observation is
   for one instrument. Some of the error is that mismatch, not forecast skill.
 - **METAR precision.** Temperature and dew point are reported in whole
-  degrees, so ±0.5 °C of every error is rounding.
+  degrees, so each observation can be off by up to 0.5 °C.
 - **Gusts are excluded.** METAR only reports a gust when it beats the mean
   wind by 10 kt or more, so "no gust" is not an observation of zero.
 - **Wind direction** is only scored when the observed wind is at least 5 kt.
-- **Rain** is yes/no at the top of each hour. A short shower between two
-  reports is missed by the observation but counted in the forecast's hourly
-  total, which inflates false alarms a little.
+- **Rain** is yes/no per hour, from present and recent weather in the
+  half-hourly reports. Scoring only the report on the hour would miss every
+  shower that ended before :00 and, on this data, inflate the false alarm
+  ratio by a fifth or more.
+- **ECMWF open data is 3-hourly.** Open-Meteo spreads each 3-hour rain total
+  evenly over its hours, so ECMWF forecasts "rain" (≥ 0.2 mm/h) in more hours
+  than the hourly models. Its rain frequency bias and false alarms are partly
+  that, not the model. The 0.25° open-data grid is also coarser than ECMWF's
+  own 9 km forecast.
 - **Previous-run lead times are nominal** (exact multiples of 24 h); the real
   age of the model run is a few hours more.
-- **Pressure**: METAR reports QNH, which matches mean sea-level pressure
-  closely at low airports but less so at Queenstown (357 m).
+- **Pressure**: METAR reports QNH, which ICAO rules round *down* to the whole
+  hectopascal, so observations read about 0.5 hPa low on average and every
+  model shows a pressure bias of roughly +0.5 hPa from that alone. QNH also
+  matches mean sea-level pressure closely at low airports but less so at
+  Queenstown (357 m).
 - **One season.** Spring 2026 only, so far.
 
 ## Possible next steps

@@ -8,12 +8,14 @@
 }}
 
 -- Rain is scored as yes/no, because METARs report whether precipitation is
--- falling at report time but not how much fell.
+-- falling (or fell recently) but not how much fell.
 -- Grain: station x model x forecast_source x issued_at x valid_at.
 --
--- Open-Meteo's hourly precipitation is the total over the preceding hour,
--- and the METAR on the hour describes the weather at the end of that hour:
--- the closest pairing the two sources allow.
+-- Open-Meteo's hourly precipitation is the total over the preceding hour, so
+-- it is compared with whether any report during that same hour showed
+-- precipitation (int_observations__hourly.precipitated_in_hour). Comparing
+-- with the single report on the hour instead would count every shower that
+-- ended before :00 as a false alarm.
 
 with forecasts as (
     select station_id, model, forecast_source, issued_at, valid_at, lead_hours,
@@ -37,7 +39,7 @@ select
     f.precip_mm                                            as forecast_precip_mm,
     f.precip_probability_pct                               as forecast_probability_pct,
     f.precip_mm >= {{ var('rain_threshold_mm') }}          as forecast_wet,
-    o.is_precipitating                                     as observed_wet
+    o.precipitated_in_hour                                  as observed_wet
 from forecasts as f
 inner join {{ ref('int_observations__hourly') }} as o
     on  o.station_id = f.station_id
@@ -45,7 +47,7 @@ inner join {{ ref('int_observations__hourly') }} as o
 inner join {{ ref('stations') }} as s
     on s.station_id = f.station_id
 where f.precip_mm is not null
-  and o.is_precipitating is not null
+  and o.precipitated_in_hour is not null
 {% if is_incremental() %}
   and f.valid_at >= (select coalesce(max(valid_at), '1900-01-01'::timestamp) from {{ this }}) - to_days({{ var('lookback_days') }})
 {% endif %}

@@ -14,6 +14,11 @@ models:
               arguments:
                 to: ref('stations')
                 field: station_id
+      - name: precipitated_in_hour
+        description: >
+          True when any report in the hour ending at observed_at showed
+          precipitation falling or recent precipitation (RE). NULL when the
+          present-weather sensor was unavailable all hour.
 
   - name: int_forecasts__long
     description: All forecasts, one row per station, model, source, issue time, valid time and variable.

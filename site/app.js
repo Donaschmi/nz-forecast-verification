@@ -4,7 +4,7 @@
 import { NZ_COAST } from "./nz-coast.js";
 
 const MODELS = {
-  ecmwf_ifs025: { label: "ECMWF", long: "ECMWF IFS (Europe)", slot: 1 },
+  ecmwf_ifs025: { label: "ECMWF", long: "ECMWF IFS 0.25° (Europe)", slot: 1 },
   gfs_seamless: { label: "GFS", long: "NOAA GFS (USA)", slot: 2 },
   icon_seamless: { label: "ICON", long: "DWD ICON (Germany)", slot: 3 },
   ukmo_seamless: { label: "UKMO", long: "Met Office UM (UK)", slot: 4 },
@@ -215,10 +215,10 @@ function renderTiles() {
   const best = skillFor({ station: ALL, variable: "temp_c", source: "previous_runs", lead: 24 }).sort((a, b) => a.mae - b.mae)[0];
   const days = Math.round((utc(DATA.meta.last_valid_at) - utc(DATA.meta.first_valid_at)) / 864e5);
   const tiles = [
-    [fmtInt(DATA.meta.n_pairs), "forecasts checked against observations"],
+    [fmtInt(DATA.meta.n_pairs), "forecast values checked against observations"],
     [`${days} days`, `since ${nzDay.format(utc(DATA.meta.first_valid_at))}`],
     [String(DATA.meta.stations.length), "airports, Auckland to Dunedin"],
-    best ? [`±${fmt(best.mae)} °C`, `typical one-day temperature error of the best model (${MODELS[best.model].label})`] : null,
+    best ? [`${fmt(best.mae)} °C`, `average one-day temperature error of the best model (${MODELS[best.model].label})`] : null,
     decayTile(),
   ].filter(Boolean);
   $("#tiles").innerHTML = tiles.map(([v, l]) => `<div class="tile"><div class="value">${v}</div><div class="label">${l}</div></div>`).join("");
@@ -344,8 +344,10 @@ function renderRain() {
   const any = sums.get(models[0]);
   const rate = (any.hits + any.misses) / any.n;
   $("#rain-title").textContent = `Will it rain in ${place}?`;
+  const since = DATA.meta.rain_first_valid_at ? ` since ${nzDay.format(utc(DATA.meta.rain_first_valid_at))}` : "";
+  const early = any.n < 2000 ? " That is still a small sample, so treat these as early numbers." : "";
   $("#rain-sub").textContent =
-    `It was raining or drizzling in ${pct(rate)} of the hourly airport reports. ` +
+    `Rain or drizzle was reported at some point in ${pct(rate)} of ${fmtInt(any.n)} hours${since}.${early} ` +
     `How each model's one-day-ahead forecast did, hour by hour:`;
   const stats = models.map((m) => {
     const a = sums.get(m);
@@ -372,7 +374,9 @@ function renderRain() {
       <td class="${s.csi === bestCsi ? "best" : ""}">${pct(s.csi)}</td>
     </tr>`).join("");
   $("#rain-table").innerHTML = `${head}<tbody>${body}</tbody><caption class="note" style="caption-side:bottom;text-align:left;padding-top:8px">
-    Best in each column in bold. "Rain forecast 2.0×" means the model forecast rain twice as often as it happened.</caption>`;
+    Best in each column in bold. "Rain forecast 2.0×" means the model forecast rain twice as often as it happened.
+    ECMWF's free 0.25° data comes in 3-hour steps, so its rain is spread evenly over each 3 hours; that makes it
+    forecast rain in more hours than the hourly models, and partly explains its high catch rate and false alarms.</caption>`;
 
   // Reliability: pool buckets over the selected places.
   const rel = new Map();
@@ -394,19 +398,23 @@ function renderRain() {
       extra: (x) => (counts[x] ? ` <span style="color:var(--text-secondary)">(${fmtInt(counts[x])} h)</span>` : ""),
     };
   });
+  // Until enough hours pile up, a few noisy buckets joined by long lines would
+  // look like a calibration curve. Show nothing rather than mislead.
+  const totalHours = [...rel.values()].reduce((s, a) => s + a.n, 0);
+  const enough = totalHours >= 4000;
   const diagonal = { key: "perfect", name: "Perfectly calibrated", color: css("--axis"), dashed: true, noTooltip: true, points: [[0, 0], [100, 100]] };
   legend($("#rel-legend"), [...series, diagonal]);
   lineChart($("#rel-chart"), {
-    series: [diagonal, ...series], yUnit: "%", digits: 0,
+    series: enough ? [diagonal, ...series] : [], yUnit: "%", digits: 0,
     xDomain: [0, 100], yDomain: [0, 100], xTicks: [0, 20, 40, 60, 80, 100],
     xFormat: (x) => `${x}%`, yTickFormat: (t) => `${t}%`,
     tooltipHead: (x) => `Forecast said ${x}% chance of rain; it rained:`,
   });
-  const totalHours = [...rel.values()].reduce((s, a) => s + a.n, 0);
   const missing = Object.keys(MODELS).filter((m) => !relModels.includes(m)).map((m) => MODELS[m].label);
   $("#rel-note").textContent =
     "Rain probabilities are only in the live hourly forecasts, so this chart fills in as the site keeps running" +
     ` (${fmtInt(totalHours)} forecast hours so far).` +
+    (enough ? "" : " The chart appears once there are enough hours to judge calibration.") +
     (missing.length && relModels.length ? ` ${missing.join(" and ")} publish no rain probability.` : "");
 }
 
