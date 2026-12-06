@@ -68,7 +68,7 @@
         <p class="sub" id="growth-sub"></p>
       </header>
       <div class="segmented" role="radiogroup" aria-label="Forecast source" id="source">
-        <button role="radio" aria-checked="true" data-source="previous_runs">Days ahead (1 to 7)</button>
+        <button role="radio" aria-checked="true" data-source="previous_runs">Days ahead (0 to 7)</button>
         <button role="radio" aria-checked="false" data-source="live_snapshot">Hours ahead (0 to 48)</button>
       </div>
       <div class="legend" id="growth-legend"></div>
@@ -118,8 +118,8 @@
       <h2>How it works</h2>
       <p>
         <strong>Forecasts</strong> come from <a href="https://open-meteo.com">Open-Meteo</a>, for the
-        ECMWF IFS, NOAA GFS, DWD ICON and UK Met Office models, queried at each airport's exact position
-        and height. Past forecasts come from Open-Meteo's previous-runs archive, in one-day steps.
+        ECMWF IFS (its free 0.25° version, coarser than ECMWF's own 9 km forecast), NOAA GFS, DWD ICON and
+        UK Met Office global models, queried at each airport's position and height. Past forecasts come from Open-Meteo's previous-runs archive, in one-day steps.
         Hourly forecasts are captured live, so they build up over time.
       </p>
       <p>
@@ -144,11 +144,16 @@
       </p>
       <h3>Things to keep in mind</h3>
       <ul>
-        <li>A model forecasts the average over a grid cell several kilometres wide; a weather station measures one spot. Part of every error is that mismatch.</li>
-        <li>METAR temperatures are whole degrees, so about ±0.5 °C of any temperature error is rounding.</li>
+        <li>A model forecasts the average over a grid cell about 10 to 25 km wide, depending on the model; a weather
+          station measures one spot. Part of every error is that mismatch, and it is one reason all models
+          forecast less wind than airports, which sit on open, flat ground.</li>
+        <li>METAR temperatures and dew points are rounded to whole degrees, so each observation can be off by up to 0.5 °C.</li>
+        <li>Airports report pressure as QNH, which by rule is rounded <em>down</em> to a whole hectopascal. That alone makes
+          the forecasts look about 0.5 hPa too high. QNH is also not quite sea-level pressure at a high airport such as Queenstown.</li>
         <li>Wind direction is only scored when the observed wind is at least 5 knots.</li>
         <li>Rain is scored as yes or no: airport reports say whether it is raining or drizzling, not how much.
-          A forecast counts as "rain" when it has at least 0.2 mm in that hour.</li>
+          A forecast counts as "rain" when it has at least 0.2 mm in that hour; an hour counts as rainy when any
+          report during it showed rain or drizzle, including showers that had just ended.</li>
         <li>Ohakea is an air force base about 25 km from Palmerston North.</li>
       </ul>
       <p class="source">
