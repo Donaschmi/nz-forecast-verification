@@ -8,8 +8,12 @@ name: Refresh data and publish site
 # broken model can always be fixed by re-running.
 
 on:
+  # GitHub drops scheduled runs when its runners are busy (a 6-hourly cron
+  # went 18 hours without a single run on 2026-12-07). So the cron fires every
+  # hour, and the `gate` job below skips the work unless the last successful
+  # refresh is over 5 hours old. A few dropped runs then cost an hour, not a day.
   schedule:
-    - cron: "17 */6 * * *" # every 6 hours, off the hour to avoid the busy :00
+    - cron: "17 * * * *" # off the hour to avoid the busy :00
   workflow_dispatch:
     inputs:
       backfill_from:
@@ -35,7 +39,42 @@ env:
   FIRST_DAY: "2026-09-01"
 
 jobs:
+  # Decide whether this run has work to do. Manual and push runs always go
+  # ahead; hourly scheduled runs only when the site is getting stale.
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - id: check
+        env:
+          EVENT: ${{ github.event_name }}
+          MAX_AGE_HOURS: "5"
+        run: |
+          if [ "$EVENT" != "schedule" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          # Every refresh that gets past dbt re-uploads the raw tables, so the
+          # newest asset on the raw-data release dates the last good refresh.
+          # (Run history can't: runs the gate skipped also end as "success".)
+          last=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/raw-data" \
+            --jq '[.assets[].updated_at] | max // empty') || last=""
+          if [ -z "$last" ]; then
+            echo "No raw-data release found: running"
+            echo "run=true" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          age=$(( ( $(date +%s) - $(date -d "$last" +%s) ) / 3600 ))
+          echo "Raw tables last saved $last (${age} h ago)"
+          if [ "$age" -ge "$MAX_AGE_HOURS" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
   refresh:
+    needs: gate
+    if: needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 120 # the first run backfills from FIRST_DAY
     steps:
@@ -59,7 +98,11 @@ jobs:
             echo "restored=false" >> "$GITHUB_OUTPUT"
           fi
 
+      # A routine refresh takes 2 to 16 minutes (slow Open-Meteo replies). Cap it so a hung upstream API
+      # fails fast instead of holding the `publish` concurrency group (and
+      # every queued refresh behind it) for two hours. Backfills get longer.
       - name: Load new data
+        timeout-minutes: ${{ (inputs.backfill_from == '' && steps.restore.outputs.restored == 'true') && 45 || 110 }}
         env:
           BACKFILL_FROM: ${{ inputs.backfill_from }}
         run: |
