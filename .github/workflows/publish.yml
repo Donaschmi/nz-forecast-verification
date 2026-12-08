@@ -98,11 +98,11 @@ jobs:
             echo "restored=false" >> "$GITHUB_OUTPUT"
           fi
 
-      # A routine refresh takes a few minutes. Cap it so a hung upstream API
+      # A routine refresh takes 2 to 16 minutes (slow Open-Meteo replies). Cap it so a hung upstream API
       # fails fast instead of holding the `publish` concurrency group (and
       # every queued refresh behind it) for two hours. Backfills get longer.
       - name: Load new data
-        timeout-minutes: ${{ (inputs.backfill_from == '' && steps.restore.outputs.restored == 'true') && 30 || 110 }}
+        timeout-minutes: ${{ (inputs.backfill_from == '' && steps.restore.outputs.restored == 'true') && 45 || 110 }}
         env:
           BACKFILL_FROM: ${{ inputs.backfill_from }}
         run: |
