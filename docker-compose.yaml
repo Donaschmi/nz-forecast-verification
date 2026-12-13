@@ -20,6 +20,9 @@ x-airflow-common: &airflow-common
     AIRFLOW__CORE__SIMPLE_AUTH_MANAGER_ALL_ADMINS: "true"
     AIRFLOW__SCHEDULER__ENABLE_HEALTH_CHECK: "true"
     NZWEATHER_DUCKDB_PATH: /opt/airflow/data/warehouse.duckdb
+    # Optional: put METSERVICE_API_KEY=... in .env (git-ignored) to enable
+    # the nz_metservice_hourly DAG. Unset, that DAG's task just skips.
+    METSERVICE_API_KEY: ${METSERVICE_API_KEY:-}
   volumes:
     - ./dags:/opt/airflow/dags
     - ./dbt:/opt/airflow/dbt

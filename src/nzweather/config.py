@@ -39,6 +39,18 @@ STATIONS: tuple[Station, ...] = (
     Station("NZDN", "Dunedin", -45.928, 170.198, 2),
 )
 
+# MetService automatic weather stations at the same airports, keyed by METAR id.
+# These report every minute and measure rainfall in mm, which METAR does not.
+# Ohakea is an RNZAF base and the MetService API denies access to its AWS.
+METSERVICE_STATION_IDS: dict[str, str] = {
+    "NZAA": "NZAAA",
+    "NZWN": "NZWNA",
+    "NZCH": "NZCHA",
+    "NZQN": "NZQNA",
+    "NZHN": "NZHNA",
+    "NZDN": "NZDNA",
+}
+
 # Open-Meteo model identifiers. All four are global models with data over NZ
 # in both the live and the "previous runs" API.
 MODELS: tuple[str, ...] = (
@@ -68,6 +80,18 @@ PREVIOUS_RUN_DAYS: tuple[int, ...] = tuple(range(0, 8))
 
 # Live forecast snapshots keep this many hours ahead of the fetch time.
 SNAPSHOT_HORIZON_HOURS = 48
+
+
+def metservice_api_key() -> str | None:
+    """MetService API key, from the environment only. Never commit it."""
+    return os.environ.get("METSERVICE_API_KEY") or None
+
+
+def metservice_api_base() -> str:
+    """Beta keys only work against the test host; override when that changes."""
+    return os.environ.get(
+        "METSERVICE_API_BASE", "https://test.api.observations.metservice.com/weather-stations/v2"
+    ).rstrip("/")
 
 
 def warehouse_path() -> Path:

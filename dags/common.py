@@ -16,6 +16,7 @@ DUCKDB_POOL = "duckdb_writer"
 RAW_METAR = Asset("duckdb://warehouse/raw/awc_metar")
 RAW_METAR_ARCHIVE = Asset("duckdb://warehouse/raw/iem_asos")
 RAW_FORECAST_SNAPSHOTS = Asset("duckdb://warehouse/raw/openmeteo_forecast_snapshots")
+RAW_METSERVICE = Asset("duckdb://warehouse/raw/metservice_obs_hourly")
 RAW_PREVIOUS_RUNS = Asset("duckdb://warehouse/raw/openmeteo_previous_runs")
 
 DEFAULT_ARGS = {

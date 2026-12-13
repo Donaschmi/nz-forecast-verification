@@ -47,6 +47,25 @@ models:
           arguments:
             combination_of_columns: [station_id, model, issued_at, valid_at]
 
+  - name: stg_metservice__observations
+    description: >
+      Hourly MetService AWS observations, with a rain gauge reading in mm.
+      Private: not used by any published mart.
+    columns:
+      - name: temp_c
+        data_tests:
+          - within_range: {arguments: {min_value: -30, max_value: 45}}
+      - name: pressure_hpa
+        data_tests:
+          - within_range: {arguments: {min_value: 900, max_value: 1080}}
+      - name: rain_1h_mm
+        data_tests:
+          - within_range: {arguments: {min_value: 0, max_value: 200}}
+    data_tests:
+      - unique_combination_of_columns:
+          arguments:
+            combination_of_columns: [station_id, observed_at]
+
 unit_tests:
   - name: metar_precipitation_flag
     description: >

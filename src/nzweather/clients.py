@@ -1,4 +1,4 @@
-"""Thin HTTP clients for the three upstream sources.
+"""Thin HTTP clients for the upstream sources.
 
 Each ``fetch_*`` function returns a list of flat dicts whose keys match the
 columns of the corresponding raw table in ``warehouse.py``. Parsing is split
@@ -153,6 +153,88 @@ def fetch_iem_asos(station_ids: Iterable[str], start: date, end: date) -> list[d
         ("report_type", "4"),
     ]
     return parse_iem_asos(_get(IEM_ASOS_URL, params).text)
+
+
+# --------------------------------------------------------------------------
+# Observations: MetService automatic weather stations (private, needs a key)
+# --------------------------------------------------------------------------
+
+# Fields kept from each top-of-hour record, renamed to raw column names. The
+# 1-hour aggregates at HH:00 cover the hour ending then, which lines up with
+# Open-Meteo's "precipitation over the preceding hour".
+METSERVICE_FIELDS = {
+    "air_temperature_1min_mean": "temp_c",
+    "dew_point_temperature_1min_mean": "dewpoint_c",
+    "relative_humidity_1min_mean": "relative_humidity_pct",
+    "wind_from_direction_10min_mean": "wind_dir_deg",
+    "wind_speed_10min_mean": "wind_speed_kt",
+    "wind_gust_speed_10min_max": "wind_gust_kt",
+    "wind_gust_speed_1h_max": "wind_gust_1h_max_kt",
+    "msl_pressure_1min_mean": "msl_pressure_hpa",
+    "rainfall_1h_sum": "rain_1h_mm",
+    "present_weather_metar_code_15min": "present_weather",
+}
+
+# The units this parser assumes. A change upstream should fail loudly rather
+# than land knots as m/s.
+METSERVICE_UNITS = {
+    "air_temperature_1min_mean": "degC",
+    "wind_speed_10min_mean": "kt",
+    "msl_pressure_1min_mean": "hPa",
+    "rainfall_1h_sum": "mm",
+}
+
+# MetService allows about 30 requests a minute per client.
+METSERVICE_MIN_INTERVAL_S = 2.1
+
+
+def parse_metservice_observations(payload: dict, station_id: str) -> list[dict]:
+    """Top-of-hour records from a MetService observations response.
+
+    ``station_id`` is the METAR id the rows are stored under, so MetService
+    and METAR observations of the same airport join on one key.
+    """
+    units = payload.get("metadata", {}).get("units", {})
+    for field, unit in METSERVICE_UNITS.items():
+        if field in units and units[field] != unit:
+            raise ValueError(f"MetService {field} is in {units[field]!r}, expected {unit!r}")
+
+    records = payload.get("observations")
+    if records is None and "observation" in payload:  # the /latest endpoint
+        records = [payload["observation"]]
+
+    rows = []
+    for rec in records or []:
+        observed_at = _utc_naive(datetime.fromisoformat(rec["observation_time"].replace("Z", "+00:00")))
+        if observed_at.minute != 0:
+            continue
+        row = {
+            "station_id": station_id,
+            "metservice_station_id": payload["station_id"],
+            "observed_at": observed_at,
+        }
+        for field, column in METSERVICE_FIELDS.items():
+            value = rec.get(field)
+            row[column] = value if column == "present_weather" else _num(value)
+        rows.append(row)
+    return rows
+
+
+def fetch_metservice_observations(
+    station_id: str, metservice_id: str, start: datetime, end: datetime, api_key: str, base_url: str
+) -> list[dict]:
+    """Hourly MetService observations for [start, end], at most one day per call."""
+    resp = _session().get(
+        f"{base_url}/stations/{metservice_id}/observations",
+        params={
+            "from_date_time": start.strftime("%Y-%m-%dT%H:%M:%SZ"),
+            "to_date_time": end.strftime("%Y-%m-%dT%H:%M:%SZ"),
+        },
+        headers={"Authorization": f"Bearer {api_key}"},
+        timeout=(30, 120),
+    )
+    resp.raise_for_status()
+    return parse_metservice_observations(resp.json(), station_id)
 
 
 # --------------------------------------------------------------------------

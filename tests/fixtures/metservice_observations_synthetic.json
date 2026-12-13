@@ -1,0 +1,71 @@
+{
+  "metadata": {
+    "generated_at": "2026-12-01T03:05:00.000Z",
+    "station_count": 1,
+    "units": {
+      "air_temperature_1min_mean": "degC",
+      "wind_speed_10min_mean": "kt",
+      "msl_pressure_1min_mean": "hPa",
+      "rainfall_1h_sum": "mm"
+    }
+  },
+  "station_id": "NZWNA",
+  "state": {
+    "latitude": -41.331,
+    "longitude": 174.806
+  },
+  "observations": [
+    {
+      "observation_time": "2026-12-01T03:00:00.000Z",
+      "air_temperature_1min_mean": 15.0,
+      "dew_point_temperature_1min_mean": 9.0,
+      "relative_humidity_1min_mean": 67.0,
+      "wind_from_direction_10min_mean": 350,
+      "wind_speed_10min_mean": 12,
+      "wind_gust_speed_10min_max": 18,
+      "wind_gust_speed_1h_max": 22,
+      "msl_pressure_1min_mean": 1015.2,
+      "rainfall_1h_sum": 1.4,
+      "present_weather_metar_code_15min": "-RA"
+    },
+    {
+      "observation_time": "2026-12-01T02:59:00.000Z",
+      "air_temperature_1min_mean": 15.0,
+      "dew_point_temperature_1min_mean": 9.0,
+      "relative_humidity_1min_mean": 67.0,
+      "wind_from_direction_10min_mean": 350,
+      "wind_speed_10min_mean": 12,
+      "wind_gust_speed_10min_max": 18,
+      "wind_gust_speed_1h_max": 22,
+      "msl_pressure_1min_mean": 1015.2,
+      "rainfall_1h_sum": 0,
+      "present_weather_metar_code_15min": null
+    },
+    {
+      "observation_time": "2026-12-01T02:01:00.000Z",
+      "air_temperature_1min_mean": 15.0,
+      "dew_point_temperature_1min_mean": 9.0,
+      "relative_humidity_1min_mean": 67.0,
+      "wind_from_direction_10min_mean": 350,
+      "wind_speed_10min_mean": 12,
+      "wind_gust_speed_10min_max": 18,
+      "wind_gust_speed_1h_max": 22,
+      "msl_pressure_1min_mean": 1015.2,
+      "rainfall_1h_sum": 0,
+      "present_weather_metar_code_15min": null
+    },
+    {
+      "observation_time": "2026-12-01T02:00:00.000Z",
+      "air_temperature_1min_mean": 15.0,
+      "dew_point_temperature_1min_mean": 9.0,
+      "relative_humidity_1min_mean": 67.0,
+      "wind_from_direction_10min_mean": 350,
+      "wind_speed_10min_mean": null,
+      "wind_gust_speed_10min_max": 18,
+      "wind_gust_speed_1h_max": 22,
+      "msl_pressure_1min_mean": 1015.2,
+      "rainfall_1h_sum": 0,
+      "present_weather_metar_code_15min": null
+    }
+  ]
+}

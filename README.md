@@ -268,6 +268,26 @@ whole `dbt build` on every push.
 | [Open-Meteo Previous Runs API](https://open-meteo.com/en/docs/previous-runs-api) | Past forecasts, lead 0–7 days | Same terms. |
 | [aviationweather.gov Data API](https://aviationweather.gov/data/api/) | Recent METARs | NOAA, public domain. Keeps about 8 days. |
 | [Iowa Environmental Mesonet ASOS](https://mesonet.agron.iastate.edu/request/download.phtml) | Archived METARs | Global METAR archive, used for backfill and for the 2011–2025 climatology. |
+| [MetService observations API](https://developer.metservice.com/) (beta, optional) | Hourly AWS readings incl. rain gauge (mm) | Needs `METSERVICE_API_KEY`. Six airports (Ohakea is not served), history from early Nov 2026. **Private:** MetService's terms forbid redistributing the data, so it is kept out of the public raw-data release and the website. |
+
+### Private MetService observations
+
+MetService's automatic weather stations at the airports report every minute
+and measure rain in millimetres, which METAR cannot. With a key in `.env`
+(git-ignored) or the environment:
+
+```bash
+export METSERVICE_API_KEY=...            # never commit it
+python -m nzweather metservice --start 2026-11-05   # backfill, ~3 s per station-day
+python -m nzweather metservice --hours 6            # what the hourly DAG runs
+```
+
+Only the top-of-hour records are stored (`raw.metservice_obs_hourly`), since
+their 1-hour aggregates line up with hourly forecasts. The
+`nz_metservice_hourly` DAG skips when no key is set, `dump-raw` leaves the
+table out, and only the staging model `stg_metservice__observations` reads
+it, so nothing derived from it reaches the published marts. GitHub Actions
+does not get the key.
 
 ## Caveats
 
@@ -299,6 +319,7 @@ whole `dbt build` on every push.
 ## Possible next steps
 
 - Publish `dbt docs` to GitHub Pages
+- Score rain amounts (mm) against MetService gauges, privately unless MetService agrees to publication
 - Add MetService or NIWA forecasts (needs an API key and a licence check)
 - Move the warehouse to Postgres or MotherDuck to allow concurrent readers
 

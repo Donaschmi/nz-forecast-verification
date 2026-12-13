@@ -8,13 +8,21 @@ run and debugged without Airflow.
 from __future__ import annotations
 
 import logging
+import time
 from collections.abc import Iterable
 from datetime import UTC, date, datetime, timedelta
 
 import requests
 
 from nzweather import clients
-from nzweather.config import MODELS, SNAPSHOT_HORIZON_HOURS, STATIONS
+from nzweather.config import (
+    METSERVICE_STATION_IDS,
+    MODELS,
+    SNAPSHOT_HORIZON_HOURS,
+    STATIONS,
+    metservice_api_base,
+    metservice_api_key,
+)
 from nzweather.warehouse import connect, upsert
 
 log = logging.getLogger(__name__)
@@ -41,6 +49,50 @@ def ingest_metar_archive(start: date, end: date, only: Iterable[str] | None = No
     rows = clients.fetch_iem_asos([s.icao for s in _stations(only)], start, end)
     with connect() as con:
         return upsert(con, "raw.iem_asos", rows)
+
+
+class MissingApiKey(RuntimeError):
+    pass
+
+
+def ingest_metservice(start: datetime, end: datetime, only: Iterable[str] | None = None) -> int:
+    """Load hourly MetService observations for [start, end] (UTC).
+
+    The API serves at most one day per request and about 30 requests a
+    minute, so this walks one day at a time and paces itself.
+    """
+    api_key = metservice_api_key()
+    if not api_key:
+        raise MissingApiKey("set METSERVICE_API_KEY to load MetService observations")
+    base_url = metservice_api_base()
+    start, end = (clients._utc_naive(t) for t in (start, end))
+
+    loaded = 0
+    for station in _stations(only):
+        ms_id = METSERVICE_STATION_IDS.get(station.icao)
+        if ms_id is None:
+            continue
+        rows = []
+        cursor = start
+        while cursor < end:
+            # The API accepts windows of up to one day.
+            chunk_end = min(cursor + timedelta(days=1), end)
+            rows += clients.fetch_metservice_observations(
+                station.icao, ms_id, cursor, chunk_end, api_key, base_url
+            )
+            time.sleep(clients.METSERVICE_MIN_INTERVAL_S)
+            cursor = chunk_end
+        # One load per station, so a failure late in a long backfill keeps
+        # the stations already fetched.
+        with connect() as con:
+            loaded += upsert(con, "raw.metservice_obs_hourly", rows)
+    return loaded
+
+
+def ingest_recent_metservice(hours: int = 6) -> int:
+    """Load the last ``hours`` of MetService observations."""
+    end = datetime.now(UTC).replace(second=0, microsecond=0)
+    return ingest_metservice(end - timedelta(hours=hours), end)
 
 
 def ingest_forecast_snapshot(issued_at: datetime | None = None) -> int:
