@@ -3,6 +3,8 @@
 python -m nzweather backfill --days 90
 python -m nzweather metar
 python -m nzweather snapshot
+python -m nzweather metservice --hours 6        (needs METSERVICE_API_KEY)
+python -m nzweather metservice --start 2026-11-05
 python -m nzweather export-site site/data
 python -m nzweather climatology
 python -m nzweather dump-raw snapshot_dir / load-raw snapshot_dir
@@ -30,6 +32,12 @@ def main(argv: list[str] | None = None) -> None:
     m = sub.add_parser("metar", help="load recent METARs from aviationweather.gov")
     m.add_argument("--hours", type=int, default=6)
 
+    ms = sub.add_parser("metservice", help="load MetService AWS observations (needs METSERVICE_API_KEY)")
+    ms.add_argument("--hours", type=int, default=6, help="hours back from now")
+    ms.add_argument("--start", type=date.fromisoformat, help="first UTC date (overrides --hours)")
+    ms.add_argument("--end", type=date.fromisoformat, help="exclusive end date (default: now)")
+    ms.add_argument("--stations", nargs="+", help="only these ICAO ids (default: all)")
+
     sub.add_parser("snapshot", help="store the current forecast for every station and model")
     sub.add_parser("climatology", help="rebuild dbt/seeds/station_climatology.csv from the METAR archive")
 
@@ -49,6 +57,14 @@ def main(argv: list[str] | None = None) -> None:
         tasks.backfill(start, end, only=args.stations)
     elif args.cmd == "metar":
         tasks.ingest_recent_metar(args.hours)
+    elif args.cmd == "metservice":
+        if args.start:
+            midnight = datetime.min.time()
+            start = datetime.combine(args.start, midnight, UTC)
+            end = datetime.combine(args.end, midnight, UTC) if args.end else datetime.now(UTC)
+            tasks.ingest_metservice(start, end, args.stations)
+        else:
+            tasks.ingest_recent_metservice(args.hours)
     elif args.cmd == "snapshot":
         tasks.ingest_forecast_snapshot()
     elif args.cmd == "climatology":

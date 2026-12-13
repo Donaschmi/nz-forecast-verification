@@ -85,6 +85,26 @@ CREATE TABLE IF NOT EXISTS raw.openmeteo_forecast_snapshots (
     _loaded_at  TIMESTAMP NOT NULL,
     PRIMARY KEY (station_id, model, issued_at, valid_at)
 );
+
+-- MetService data is licensed for private use only: it is not dumped with
+-- the public raw tables and no mart or site export reads it.
+CREATE TABLE IF NOT EXISTS raw.metservice_obs_hourly (
+    station_id            VARCHAR   NOT NULL,  -- METAR id, e.g. NZWN
+    metservice_station_id VARCHAR   NOT NULL,  -- MetService AWS id, e.g. NZWNA
+    observed_at           TIMESTAMP NOT NULL,  -- UTC, top of the hour
+    temp_c                DOUBLE,
+    dewpoint_c            DOUBLE,
+    relative_humidity_pct DOUBLE,
+    wind_dir_deg          DOUBLE,              -- 10-min mean, degrees true
+    wind_speed_kt         DOUBLE,              -- 10-min mean
+    wind_gust_kt          DOUBLE,              -- 10-min max
+    wind_gust_1h_max_kt   DOUBLE,
+    msl_pressure_hpa      DOUBLE,
+    rain_1h_mm            DOUBLE,              -- rain gauge, hour ending observed_at
+    present_weather       VARCHAR,             -- METAR present-weather code
+    _loaded_at            TIMESTAMP NOT NULL,
+    PRIMARY KEY (station_id, observed_at)
+);
 """
 
 # Columns added after the first release. CREATE TABLE IF NOT EXISTS leaves an
@@ -96,12 +116,16 @@ ALTER TABLE raw.openmeteo_forecast_snapshots ADD COLUMN IF NOT EXISTS precipitat
 ALTER TABLE raw.openmeteo_forecast_snapshots ADD COLUMN IF NOT EXISTS precipitation_probability DOUBLE;
 """
 
+# Tables that are dumped to the public `raw-data` release.
 RAW_TABLES = (
     "raw.awc_metar",
     "raw.iem_asos",
     "raw.openmeteo_previous_runs",
     "raw.openmeteo_forecast_snapshots",
 )
+
+# Tables that stay in the local warehouse only (licence forbids redistribution).
+PRIVATE_RAW_TABLES = ("raw.metservice_obs_hourly",)
 
 
 @contextmanager
@@ -130,7 +154,7 @@ def upsert(con: duckdb.DuckDBPyConnection, table: str, rows: Sequence[dict]) -> 
     far faster than row-by-row ``executemany``. Duplicate keys *within* one
     batch are collapsed to one row before the upsert.
     """
-    if table not in RAW_TABLES:
+    if table not in RAW_TABLES + PRIVATE_RAW_TABLES:
         raise ValueError(f"unknown raw table {table!r}")
     if not rows:
         log.info("%s: nothing to load", table)

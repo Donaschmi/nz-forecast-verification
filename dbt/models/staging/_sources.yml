@@ -51,3 +51,16 @@ sources:
           freshness:
             warn_after: {count: 3, period: hour}
             error_after: {count: 12, period: hour}
+
+      - name: metservice_obs_hourly
+        description: >
+          Top-of-hour readings from MetService automatic weather stations at
+          six of the airports (not Ohakea), loaded only when METSERVICE_API_KEY
+          is set. MetService's terms forbid redistributing the data, so this
+          table is excluded from the public raw-data dump and must not feed
+          anything exported to the public site.
+        columns:
+          - name: station_id
+            data_tests: [not_null]
+          - name: observed_at
+            data_tests: [not_null]
